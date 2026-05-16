@@ -1,7 +1,10 @@
 import type { CompressionBlock, SessionState } from "../state"
+import { extractBlockPlaceholders } from "../message-ids"
+import { stripCompactMarkers } from "./dedup"
 import { resolveAnchorMessageId, resolveBoundaryIds, resolveSelection } from "./search"
 import type {
     BoundaryReference,
+    CompressBlockRollupEntry,
     CompressRangeBoundaryEntry,
     CompressRangeToolArgs,
     InjectedSummaryResult,
@@ -30,20 +33,146 @@ export function validateArgs(args: CompressRangeToolArgs): void {
 
     for (let index = 0; index < args.content.length; index++) {
         const entry = args.content[index]
-        const rangeEntry = entry as Partial<CompressRangeBoundaryEntry> | undefined
+        const rawEntry = entry as
+            | (Partial<CompressRangeBoundaryEntry> & Partial<CompressBlockRollupEntry>)
+            | undefined
         const prefix = `content[${index}]`
+        const hasStartId = rawEntry?.startId !== undefined
+        const hasEndId = rawEntry?.endId !== undefined
+        const hasRangeSelector = hasStartId || hasEndId
+        const hasBlockSelector = rawEntry?.blockIds !== undefined
 
-        if (typeof rangeEntry?.startId !== "string" || rangeEntry.startId.trim().length === 0) {
-            throw new Error(`${prefix}.startId is required and must be a non-empty string`)
+        if ((hasRangeSelector && hasBlockSelector) || (!hasRangeSelector && !hasBlockSelector)) {
+            throw new Error(
+                `${prefix} must include exactly one selector: startId/endId or blockIds`,
+            )
         }
 
-        if (typeof rangeEntry?.endId !== "string" || rangeEntry.endId.trim().length === 0) {
-            throw new Error(`${prefix}.endId is required and must be a non-empty string`)
+        if (hasRangeSelector) {
+            if (typeof rawEntry?.startId !== "string" || rawEntry.startId.trim().length === 0) {
+                throw new Error(`${prefix}.startId is required and must be a non-empty string`)
+            }
+
+            if (typeof rawEntry?.endId !== "string" || rawEntry.endId.trim().length === 0) {
+                throw new Error(`${prefix}.endId is required and must be a non-empty string`)
+            }
+        } else {
+            if (!Array.isArray(rawEntry?.blockIds) || rawEntry.blockIds.length === 0) {
+                throw new Error(`${prefix}.blockIds is required and must be a non-empty array`)
+            }
+
+            const seenBlockIds = new Set<number>()
+            for (const blockId of rawEntry.blockIds) {
+                if (!Number.isInteger(blockId) || blockId <= 0) {
+                    throw new Error(`${prefix}.blockIds must contain only positive integers`)
+                }
+                if (seenBlockIds.has(blockId)) {
+                    throw new Error(`${prefix}.blockIds contains duplicate block ID ${blockId}`)
+                }
+                seenBlockIds.add(blockId)
+            }
         }
 
-        if (typeof entry?.summary !== "string" || entry.summary.trim().length === 0) {
+        if (typeof rawEntry?.summary !== "string" || rawEntry.summary.trim().length === 0) {
             throw new Error(`${prefix}.summary is required and must be a non-empty string`)
         }
+    }
+}
+
+function assertRollupSummaryHasNoBlockRefs(summary: string): void {
+    const cleaned = stripCompactMarkers(summary)
+    if (extractBlockPlaceholders(cleaned).length > 0) {
+        throw new Error(
+            "block rollup summary cannot contain (bN) references; describe the merged content as plain text",
+        )
+    }
+}
+
+export function resolveBlockRollupEntry(
+    entry: CompressBlockRollupEntry,
+    index: number,
+    searchContext: SearchContext,
+    state: SessionState,
+): ResolvedRangeCompression {
+    assertRollupSummaryHasNoBlockRefs(entry.summary)
+
+    const consumedBlockIds: number[] = []
+    const consumedBlocks: CompressionBlock[] = []
+    const seenBlockIds = new Set<number>()
+
+    for (const blockId of entry.blockIds) {
+        if (!Number.isInteger(blockId) || blockId <= 0) {
+            throw new Error(`content[${index}].blockIds must contain only positive integers`)
+        }
+        if (seenBlockIds.has(blockId)) {
+            throw new Error(`content[${index}].blockIds contains duplicate block ID ${blockId}`)
+        }
+        seenBlockIds.add(blockId)
+
+        const persistedBlock = state.prune.messages.blocksById.get(blockId)
+        if (!persistedBlock) {
+            throw new Error(`content[${index}].blockIds references unknown block ID ${blockId}`)
+        }
+
+        const activeBlock = searchContext.summaryByBlockId.get(blockId)
+        if (!persistedBlock.active || !activeBlock) {
+            throw new Error(`content[${index}].blockIds references inactive block ID ${blockId}`)
+        }
+
+        consumedBlockIds.push(blockId)
+        consumedBlocks.push(activeBlock)
+    }
+
+    const references = consumedBlocks.map((block) => {
+        const rawIndex = searchContext.rawIndexById.get(block.anchorMessageId)
+        if (rawIndex === undefined) {
+            throw new Error(
+                `content[${index}].blockIds references block ID ${block.blockId} whose anchor message is not available in the current conversation context`,
+            )
+        }
+        return {
+            kind: "compressed-block" as const,
+            rawIndex,
+            blockId: block.blockId,
+            anchorMessageId: block.anchorMessageId,
+        }
+    })
+
+    references.sort((left, right) => left.rawIndex - right.rawIndex || left.blockId - right.blockId)
+    const startReference = references[0]
+    const endReference = references[references.length - 1]
+    if (!startReference || !endReference) {
+        throw new Error(`content[${index}].blockIds must contain at least one active block ID`)
+    }
+
+    const effectiveMessageIds = new Set<string>()
+    const effectiveToolIds = new Set<string>()
+    for (const block of consumedBlocks) {
+        for (const messageId of block.effectiveMessageIds) {
+            effectiveMessageIds.add(messageId)
+        }
+        for (const toolId of block.effectiveToolIds) {
+            effectiveToolIds.add(toolId)
+        }
+    }
+
+    return {
+        index,
+        source: "block-rollup",
+        entry: {
+            blockIds: [...consumedBlockIds],
+            summary: entry.summary,
+        },
+        selection: {
+            startReference,
+            endReference,
+            messageIds: [...effectiveMessageIds],
+            messageTokenById: new Map(),
+            toolIds: [...effectiveToolIds],
+            requiredBlockIds: [],
+        },
+        anchorMessageId: startReference.anchorMessageId || consumedBlocks[0]?.anchorMessageId || "",
+        consumedBlockIds,
     }
 }
 
@@ -53,8 +182,8 @@ export function resolveRanges(
     state: SessionState,
 ): ResolvedRangeCompression[] {
     return args.content.map((entry, index) => {
-        if (!("startId" in entry) || !("endId" in entry)) {
-            throw new Error(`content[${index}].blockIds rollup is not implemented yet`)
+        if ("blockIds" in entry) {
+            return resolveBlockRollupEntry(entry, index, searchContext, state)
         }
         const normalizedEntry = {
             startId: entry.startId.trim(),
@@ -82,37 +211,52 @@ export function resolveRanges(
 }
 
 export function validateNonOverlapping(plans: ResolvedRangeCompression[]): void {
-    const sortedPlans = [...plans].sort(
-        (left, right) =>
-            left.selection.startReference.rawIndex - right.selection.startReference.rawIndex ||
-            left.selection.endReference.rawIndex - right.selection.endReference.rawIndex ||
-            left.index - right.index,
-    )
-
     const issues: string[] = []
 
-    for (let index = 1; index < sortedPlans.length; index++) {
-        const previous = sortedPlans[index - 1]
-        const current = sortedPlans[index]
-        if (!previous || !current) {
+    for (let leftIndex = 0; leftIndex < plans.length; leftIndex++) {
+        const previous = plans[leftIndex]
+        if (!previous) {
             continue
         }
+        for (let rightIndex = leftIndex + 1; rightIndex < plans.length; rightIndex++) {
+            const current = plans[rightIndex]
+            if (!current) {
+                continue
+            }
 
-        if (current.selection.startReference.rawIndex > previous.selection.endReference.rawIndex) {
-            continue
+            const duplicateBlockId = previous.consumedBlockIds.find((blockId) =>
+                current.consumedBlockIds.includes(blockId),
+            )
+            if (duplicateBlockId !== undefined) {
+                issues.push(
+                    `content[${previous.index}] and content[${current.index}] both consume block ID ${duplicateBlockId}. A block can only be rolled up once in a single compress call.`,
+                )
+                continue
+            }
+
+            const previousLabel = formatPlanLabel(previous)
+            const currentLabel = formatPlanLabel(current)
+
+            if (previous.source === "range" && current.source === "range") {
+                const first =
+                    previous.selection.startReference.rawIndex <= current.selection.startReference.rawIndex
+                        ? previous
+                        : current
+                const second = first === previous ? current : previous
+                if (second.selection.startReference.rawIndex <= first.selection.endReference.rawIndex) {
+                    issues.push(
+                        `content[${first.index}] (${formatPlanLabel(first)}) overlaps content[${second.index}] (${formatPlanLabel(second)}). Overlapping ranges cannot be compressed in the same batch.`,
+                    )
+                }
+                continue
+            }
+
+            if (hasEffectiveMessageOverlap(previous, current)) {
+                issues.push(
+                    `content[${previous.index}] (${previousLabel}) overlaps content[${current.index}] (${currentLabel}) by effective messages. Overlapping ranges cannot be compressed in the same batch.`,
+                )
+            }
         }
-
-        const previousLabel =
-            previous.source === "range"
-                ? `${previous.entry.startId}..${previous.entry.endId}`
-                : `blocks ${previous.entry.blockIds.join(",")}`
-        const currentLabel =
-            current.source === "range"
-                ? `${current.entry.startId}..${current.entry.endId}`
-                : `blocks ${current.entry.blockIds.join(",")}`
-        issues.push(
-            `content[${previous.index}] (${previousLabel}) overlaps content[${current.index}] (${currentLabel}). Overlapping ranges cannot be compressed in the same batch.`,
-        )
     }
 
     if (issues.length > 0) {
@@ -120,6 +264,25 @@ export function validateNonOverlapping(plans: ResolvedRangeCompression[]): void 
             issues.length === 1 ? issues[0] : issues.map((issue) => `- ${issue}`).join("\n"),
         )
     }
+}
+
+function formatPlanLabel(plan: ResolvedRangeCompression): string {
+    return plan.source === "range"
+        ? `${plan.entry.startId}..${plan.entry.endId}`
+        : `blocks ${plan.entry.blockIds.join(",")}`
+}
+
+function hasEffectiveMessageOverlap(
+    left: ResolvedRangeCompression,
+    right: ResolvedRangeCompression,
+): boolean {
+    const leftMessages = new Set(left.selection.messageIds)
+    for (const messageId of right.selection.messageIds) {
+        if (leftMessages.has(messageId)) {
+            return true
+        }
+    }
+    return false
 }
 
 export function parseBlockPlaceholders(summary: string): ParsedBlockPlaceholder[] {
