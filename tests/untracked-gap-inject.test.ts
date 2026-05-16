@@ -8,7 +8,7 @@ import { CONTEXT_LIMIT_NUDGE } from "../lib/prompts/context-limit-nudge"
 import { ITERATION_NUDGE } from "../lib/prompts/iteration-nudge"
 import type { RuntimePrompts } from "../lib/prompts/store"
 import { TURN_NUDGE } from "../lib/prompts/turn-nudge"
-import { createSessionState, type SessionState, type WithParts } from "../lib/state"
+import { createSessionState, loadSessionState, type SessionState, type WithParts } from "../lib/state"
 import { LARGE_UNTRACKED_TOKEN_THRESHOLD } from "../lib/state/coverage"
 
 function buildConfig(): PluginConfig {
@@ -127,6 +127,26 @@ function buildMessages(words: number): WithParts[] {
     ]
 }
 
+function buildMessagesWithoutCompress(words: number): WithParts[] {
+    const sessionID = `ses_gap_inject_no_compress_${words}`
+    return [
+        createMessage(sessionID, "msg-user-1", "user", 1, words),
+        createMessage(sessionID, "msg-assistant-compress", "assistant", 2, 10, false),
+    ]
+}
+
+async function waitForSavedAnchors(sessionId: string): Promise<string[]> {
+    const logger = new Logger(false)
+    for (let attempt = 0; attempt < 20; attempt++) {
+        const persisted = await loadSessionState(sessionId, logger)
+        if (persisted?.nudges.contextLimitAnchors?.length) {
+            return persisted.nudges.contextLimitAnchors
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    return []
+}
+
 test("compress completed with untracked coverage at or below threshold clears anchors", () => {
     const state = createSessionState()
     const messages = buildMessages(100)
@@ -183,4 +203,49 @@ test("boundary at exactly threshold clears anchors", () => {
     assert.equal(state.nudges.contextLimitAnchors.size, 0)
     assert.equal(state.nudges.turnNudgeAnchors.size, 0)
     assert.equal(state.nudges.iterationNudgeAnchors.size, 0)
+})
+
+test("no-compress path does not clear anchors through preservation gating", () => {
+    const state = createSessionState()
+    const messages = buildMessagesWithoutCompress(90_000)
+    seedCoverageRefs(state, messages)
+    seedAnchors(state)
+
+    injectCompressNudges(state, buildConfig(), new Logger(false), messages, prompts())
+
+    assert.ok(state.nudges.contextLimitAnchors.size > 0)
+    assert.ok(state.nudges.turnNudgeAnchors.size > 0)
+    assert.ok(state.nudges.iterationNudgeAnchors.size > 0)
+})
+
+test("anchor preservation still persists session state", async () => {
+    const state = createSessionState()
+    state.sessionId = `ses_gap_inject_preserve_save_${Date.now()}_${Math.random().toString(16).slice(2)}`
+    const messages = buildMessages(90_000)
+    seedCoverageRefs(state, messages)
+    seedAnchors(state)
+
+    injectCompressNudges(state, buildConfig(), new Logger(false), messages, prompts())
+
+    const savedContextAnchors = await waitForSavedAnchors(state.sessionId)
+    assert.ok(savedContextAnchors.includes("msg-assistant-compress"))
+})
+
+test("threshold comparison clears below-or-equal gaps and preserves above-threshold gaps", () => {
+    const belowState = createSessionState()
+    const belowMessages = buildMessages(100)
+    seedCoverageRefs(belowState, belowMessages)
+    seedAnchors(belowState)
+
+    injectCompressNudges(belowState, buildConfig(), new Logger(false), belowMessages, prompts())
+
+    const aboveState = createSessionState()
+    const aboveMessages = buildMessages(90_000)
+    seedCoverageRefs(aboveState, aboveMessages)
+    seedAnchors(aboveState)
+
+    injectCompressNudges(aboveState, buildConfig(), new Logger(false), aboveMessages, prompts())
+
+    assert.equal(belowState.nudges.contextLimitAnchors.size, 0)
+    assert.ok(aboveState.nudges.contextLimitAnchors.size > 0)
 })

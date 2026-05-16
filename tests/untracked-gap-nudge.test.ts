@@ -173,3 +173,64 @@ test("buildCompressedBlockGuidance accepts state and messages", () => {
 
     assert.match(guidance, /Untracked messages/)
 })
+
+test("identical-token range ranking is deterministic and chronological", () => {
+    const state = createSessionState()
+    const messages = [
+        createMessage("ses_gap_equal_order", "msg-1", 1, 20_000),
+        createMessage("ses_gap_equal_order", "msg-2", 2, 1),
+        createMessage("ses_gap_equal_order", "msg-3", 3, 20_000),
+        createMessage("ses_gap_equal_order", "msg-4", 4, 1),
+        createMessage("ses_gap_equal_order", "msg-5", 5, 20_000),
+        createMessage("ses_gap_equal_order", "msg-6", 6, 1),
+        createMessage("ses_gap_equal_order", "msg-7", 7, 20_000),
+    ]
+    messages.forEach((message, index) => {
+        if (index % 2 === 0) {
+            assignUntracked(state, message, index + 1)
+        } else {
+            assignTracked(state, message, index + 1, index)
+        }
+    })
+
+    const guidance = buildCompressedBlockGuidance(state, messages)
+
+    assert.match(guidance, /msg-1-msg-1[\s\S]*msg-3-msg-3[\s\S]*msg-5-msg-5/)
+    assert.doesNotMatch(guidance, /msg-7-msg-7/)
+})
+
+test("largest range rendering trims to three bullets when more than three ranges exist", () => {
+    const state = createSessionState()
+    const messages = [
+        createMessage("ses_gap_trim", "msg-1", 1, 20_000),
+        createMessage("ses_gap_trim", "msg-2", 2, 1),
+        createMessage("ses_gap_trim", "msg-3", 3, 30_000),
+        createMessage("ses_gap_trim", "msg-4", 4, 1),
+        createMessage("ses_gap_trim", "msg-5", 5, 40_000),
+        createMessage("ses_gap_trim", "msg-6", 6, 1),
+        createMessage("ses_gap_trim", "msg-7", 7, 50_000),
+    ]
+    messages.forEach((message, index) => {
+        if (index % 2 === 0) {
+            assignUntracked(state, message, index + 1)
+        } else {
+            assignTracked(state, message, index + 1, index)
+        }
+    })
+
+    const guidance = buildCompressedBlockGuidance(state, messages)
+    const rangeBullets = guidance
+        .split("\n")
+        .filter((line) => /^\s{4}- msg-\d+-msg-\d+ /.test(line))
+
+    assert.equal(rangeBullets.length, 3)
+})
+
+test("empty messages never render an untracked gap section", () => {
+    const state = createSessionState()
+
+    const guidance = buildCompressedBlockGuidance(state, [])
+
+    assert.doesNotMatch(guidance, /Untracked messages \(NOT yet compressed\)/)
+    assert.doesNotMatch(guidance, /Largest untracked ranges:/)
+})

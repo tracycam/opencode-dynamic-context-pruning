@@ -252,3 +252,82 @@ test("ranges are returned oldest-first", () => {
         ["msg-1", "msg-3", "msg-5"],
     )
 })
+
+test("interleaved ignored user messages do not split an untracked run", () => {
+    const state = createSessionState()
+    const messages = [
+        createMessage("ses_ignored_interleaved", "msg-1", 1, { role: "assistant", words: 10 }),
+        createMessage("ses_ignored_interleaved", "msg-2", 2, { role: "user", ignored: true }),
+        createMessage("ses_ignored_interleaved", "msg-3", 3, { role: "user", ignored: true }),
+        createMessage("ses_ignored_interleaved", "msg-4", 4, { role: "assistant", words: 10 }),
+    ]
+    messages.forEach((message, index) => {
+        trackMessage(state, message, index + 1)
+    })
+
+    const coverage = computeUntrackedRanges(state, messages)
+
+    assert.deepEqual(
+        coverage.ranges.map(({ startId, endId, messageCount }) => ({ startId, endId, messageCount })),
+        [{ startId: "msg-1", endId: "msg-4", messageCount: 2 }],
+    )
+})
+
+test("deactivated rollup parent with inactive block lineage counts as untracked", () => {
+    const state = createSessionState()
+    const messages = buildMessages("ses_deactivated_rollup_parent", 1)
+    const message = messages[0] as WithParts
+    assignRef(state, message, 1)
+    state.prune.messages.byMessageId.set(message.info.id, {
+        tokenCount: 100,
+        allBlockIds: [1, 2, 3],
+        activeBlockIds: [],
+    })
+
+    const coverage = computeUntrackedRanges(state, messages)
+
+    assert.deepEqual(
+        coverage.ranges.map(({ startId, endId, messageCount }) => ({ startId, endId, messageCount })),
+        [{ startId: "msg-1", endId: "msg-1", messageCount: 1 }],
+    )
+})
+
+test("identical-token ranges keep deterministic chronological ordering", () => {
+    const state = createSessionState()
+    const messages = buildMessages("ses_identical_ordering", 5)
+    const msg1 = messages[0] as WithParts
+    const msg2 = messages[1] as WithParts
+    const msg3 = messages[2] as WithParts
+    const msg4 = messages[3] as WithParts
+    const msg5 = messages[4] as WithParts
+    trackMessage(state, msg1, 1)
+    trackMessage(state, msg2, 2, [1])
+    trackMessage(state, msg3, 3)
+    trackMessage(state, msg4, 4, [2])
+    trackMessage(state, msg5, 5)
+
+    const coverage = computeUntrackedRanges(state, messages)
+
+    assert.deepEqual(
+        coverage.ranges.map((range) => range.startId),
+        ["msg-1", "msg-3", "msg-5"],
+    )
+})
+
+test("single-message untracked run can be flanked by tracked messages", () => {
+    const state = createSessionState()
+    const messages = buildMessages("ses_single_flanked", 3)
+    const msg1 = messages[0] as WithParts
+    const msg2 = messages[1] as WithParts
+    const msg3 = messages[2] as WithParts
+    trackMessage(state, msg1, 1, [1])
+    trackMessage(state, msg2, 2)
+    trackMessage(state, msg3, 3, [2])
+
+    const coverage = computeUntrackedRanges(state, messages)
+
+    assert.deepEqual(
+        coverage.ranges.map(({ startId, endId, messageCount }) => ({ startId, endId, messageCount })),
+        [{ startId: "msg-2", endId: "msg-2", messageCount: 1 }],
+    )
+})
