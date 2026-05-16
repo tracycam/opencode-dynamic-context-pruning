@@ -396,6 +396,22 @@ export function applyCompressionState(
     block.directToolIds = [...newlyCompressedToolIds]
 
     block.compressedTokens = compressedTokens
+    const isRollup =
+        consumed.length > 0 && compressedTokens === 0 && block.directMessageIds.length === 0
+
+    if (isRollup) {
+        let deactivatedSummaryTokens = 0
+        for (const consumedBlockId of consumed) {
+            const consumedBlock = messagesState.blocksById.get(consumedBlockId)
+            if (!consumedBlock) continue
+            deactivatedSummaryTokens += consumedBlock.summaryTokens
+        }
+        const netSaved = deactivatedSummaryTokens - block.summaryTokens
+        block.summarySavingsTokens = netSaved
+        if (netSaved > 0) {
+            state.stats.pruneTokenCounter += netSaved
+        }
+    }
 
     state.stats.pruneTokenCounter += compressedTokens
     state.stats.totalPruneTokens += state.stats.pruneTokenCounter
