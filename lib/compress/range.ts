@@ -121,6 +121,7 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                             consumedBlockIds: number[]
                         }> = []
                         let totalCompressedMessages = 0
+                        let totalRolledUpBlocks = 0
 
                         for (const [index, plan] of resolvedPlans.entries()) {
                             if (plan.source === "block-rollup") {
@@ -293,7 +294,11 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                                 preparedPlan.consumedBlockIds,
                             )
 
-                            totalCompressedMessages += applied.messageIds.length
+                            if (preparedPlan.source === "block-rollup") {
+                                totalRolledUpBlocks += preparedPlan.consumedBlockIds.length
+                            } else {
+                                totalCompressedMessages += applied.messageIds.length
+                            }
 
                             notifications.push({
                                 blockId: preparedPlan.blockId,
@@ -305,7 +310,7 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
 
                         await persistCompressionState(ctx.state, toolCtx.sessionID, ctx.logger)
 
-                        return { notifications, totalCompressedMessages }
+                        return { notifications, totalCompressedMessages, totalRolledUpBlocks }
                     })
 
                     await sendCompressionNotification(
@@ -316,6 +321,12 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                         input.topic,
                     )
 
+                    if (result.totalRolledUpBlocks > 0 && result.totalCompressedMessages === 0) {
+                        return `Rolled up ${result.totalRolledUpBlocks} blocks into ${COMPRESSED_BLOCK_HEADER}.`
+                    }
+                    if (result.totalRolledUpBlocks > 0) {
+                        return `Compressed ${result.totalCompressedMessages} messages and rolled up ${result.totalRolledUpBlocks} blocks into ${COMPRESSED_BLOCK_HEADER}.`
+                    }
                     return `Compressed ${result.totalCompressedMessages} messages into ${COMPRESSED_BLOCK_HEADER}.`
                 } catch (error) {
                     if (error instanceof RebaseConflict && attempt < MAX_REBASE_ATTEMPTS) {
