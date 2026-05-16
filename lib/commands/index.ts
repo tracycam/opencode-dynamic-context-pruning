@@ -1,3 +1,4 @@
+export { handleCleanupCommand } from "./cleanup"
 export { handleContextCommand } from "./context"
 export { handleDecompressCommand } from "./decompress"
 export { handleHelpCommand } from "./help"

@@ -26,6 +26,7 @@ import {
 import { filterMessages, filterMessagesInPlace } from "./messages/shape"
 import {
     applyPendingManualTrigger,
+    handleCleanupCommand,
     handleContextCommand,
     handleDecompressCommand,
     handleHelpCommand,
@@ -260,6 +261,14 @@ export function createCommandExecuteHandler(
                     text: rawArgs ? `/dcp ${rawArgs}` : `/dcp ${subcommand}`,
                 })
                 return
+            }
+
+            if (subcommand === "cleanup") {
+                await handleCleanupCommand({
+                    ...commandCtx,
+                    args: subArgs,
+                })
+                throw new Error("__DCP_CLEANUP_HANDLED__")
             }
 
             if (subcommand === "decompress") {

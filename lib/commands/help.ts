@@ -28,6 +28,7 @@ const BASE_COMMANDS: [string, string][] = [
 
 const TOOL_COMMANDS: Record<string, [string, string]> = {
     compress: ["/dcp compress [focus]", "Trigger manual compress tool execution"],
+    cleanup: ["/dcp cleanup", "List active blocks and suggest a blockIds rollup"],
     decompress: ["/dcp decompress <n>", "Restore selected compression"],
     recompress: ["/dcp recompress <n>", "Re-apply a user-decompressed compression"],
 }
@@ -37,6 +38,7 @@ function getVisibleCommands(state: SessionState, config: PluginConfig): [string,
 
     if (compressPermission(state, config) !== "deny") {
         commands.push(TOOL_COMMANDS.compress)
+        commands.push(TOOL_COMMANDS.cleanup)
         commands.push(TOOL_COMMANDS.decompress)
         commands.push(TOOL_COMMANDS.recompress)
     }
