@@ -13,7 +13,11 @@ import type { CompressRangeToolArgs, ToolContext } from "../lib/compress/types"
 import { Logger } from "../lib/logger"
 import { buildCompressedBlockGuidance, ACTIVE_BLOCK_ROLLUP_NUDGE_THRESHOLD } from "../lib/prompts/extensions/nudge"
 import { createSessionState, type CompressionBlock, type SessionState, type WithParts } from "../lib/state"
-import { getActiveSummaryTokenUsage } from "../lib/state/utils"
+import {
+    getActiveSummaryTokenUsage,
+    loadPruneMessagesState,
+    serializePruneMessagesState,
+} from "../lib/state/utils"
 
 const testDataHome = join(tmpdir(), `opencode-dcp-rollup-tests-${process.pid}`)
 const testConfigHome = join(tmpdir(), `opencode-dcp-rollup-config-tests-${process.pid}`)
@@ -368,4 +372,23 @@ test("summary limit uses consumed block summaryTokens for blockIds rollup", asyn
             ),
         /Compression summary is not smaller than the selected content/,
     )
+})
+
+test("summarySavingsTokens survives prune message state round trip", () => {
+    const state = createSessionState()
+    const blockWithSavings = {
+        ...createBlock(1, "msg-1"),
+        summarySavingsTokens: 64_033,
+        schemaVersion: 2,
+    }
+    const legacyBlock = createBlock(2, "msg-2")
+
+    state.prune.messages.blocksById.set(1, blockWithSavings)
+    state.prune.messages.blocksById.set(2, legacyBlock)
+
+    const serialized = serializePruneMessagesState(state.prune.messages)
+    const reloaded = loadPruneMessagesState(JSON.parse(JSON.stringify(serialized)))
+
+    assert.equal(reloaded.blocksById.get(1)?.summarySavingsTokens, 64_033)
+    assert.equal(reloaded.blocksById.get(2)?.summarySavingsTokens, undefined)
 })

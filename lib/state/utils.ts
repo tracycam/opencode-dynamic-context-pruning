@@ -59,6 +59,9 @@ export function serializePruneMessagesState(
         if (block.schemaVersion === undefined) {
             delete persistedBlock.schemaVersion
         }
+        if (block.summarySavingsTokens === undefined) {
+            delete persistedBlock.summarySavingsTokens
+        }
         blocksById[String(blockId)] = persistedBlock
     }
 
@@ -224,6 +227,11 @@ export function loadPruneMessagesState(
                     Number.isFinite(block.compressedTokens)
                         ? Math.max(0, block.compressedTokens)
                         : 0,
+                summarySavingsTokens:
+                    typeof block.summarySavingsTokens === "number" &&
+                    Number.isFinite(block.summarySavingsTokens)
+                        ? Math.max(0, block.summarySavingsTokens)
+                        : undefined,
                 summaryTokens:
                     typeof block.summaryTokens === "number" && Number.isFinite(block.summaryTokens)
                         ? Math.max(0, block.summaryTokens)

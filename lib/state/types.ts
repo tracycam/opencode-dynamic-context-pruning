@@ -36,6 +36,7 @@ export interface CompressionBlock {
     active: boolean
     deactivatedByUser: boolean
     compressedTokens: number
+    summarySavingsTokens?: number
     summaryTokens: number
     durationMs: number
     refBlockIds?: number[]
