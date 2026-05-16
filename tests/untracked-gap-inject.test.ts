@@ -4,7 +4,10 @@ import test from "node:test"
 import type { PluginConfig } from "../lib/config"
 import { Logger } from "../lib/logger"
 import { injectCompressNudges } from "../lib/messages/inject/inject"
+import { CONTEXT_LIMIT_NUDGE } from "../lib/prompts/context-limit-nudge"
+import { ITERATION_NUDGE } from "../lib/prompts/iteration-nudge"
 import type { RuntimePrompts } from "../lib/prompts/store"
+import { TURN_NUDGE } from "../lib/prompts/turn-nudge"
 import { createSessionState, type SessionState, type WithParts } from "../lib/state"
 import { LARGE_UNTRACKED_TOKEN_THRESHOLD } from "../lib/state/coverage"
 
@@ -45,9 +48,9 @@ function prompts(): RuntimePrompts {
         system: "",
         compressRange: "",
         compressMessage: "",
-        contextLimitNudge: "Context limit nudge\n",
-        turnNudge: "Turn nudge\n",
-        iterationNudge: "Iteration nudge\n",
+        contextLimitNudge: CONTEXT_LIMIT_NUDGE,
+        turnNudge: TURN_NUDGE,
+        iterationNudge: ITERATION_NUDGE,
         manualExtension: "",
         subagentExtension: "",
     }
