@@ -1,5 +1,15 @@
 export const COMPRESS_RANGE = `Collapse a range in the conversation into a detailed summary.
 
+TWO COMPRESSION MODES
+Use the normal range mode when you are replacing a contiguous conversation span:
+- Select visible boundary IDs with 'startId' and 'endId'.
+- If that selected range includes existing compressed blocks, preserve required block placeholders exactly as instructed below. Range compression preserves prior block references safely.
+
+Use blockIds rollup mode only when many existing compressed blocks cover settled topics that should be merged into one smaller summary:
+- Select active compressed block numbers with 'blockIds' instead of 'startId'/'endId'.
+- The rollup summary must be plain prose describing the merged content. Do not include '(bN)' references in a blockIds rollup summary.
+- The listed old blocks are deactivated and replaced by the new rollup block.
+
 THE SUMMARY
 Your summary must be EXHAUSTIVE. Capture file paths, function signatures, decisions made, constraints discovered, key findings... EVERYTHING that maintains context integrity. This is not a brief note - it is an authoritative record so faithful that the original conversation adds no value.
 

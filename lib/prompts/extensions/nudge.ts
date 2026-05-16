@@ -1,4 +1,7 @@
 import type { SessionState } from "../../state"
+import { getActiveSummaryTokenUsage } from "../../state/utils"
+
+export const ACTIVE_BLOCK_ROLLUP_NUDGE_THRESHOLD = 5
 
 export function buildCompressedBlockGuidance(state: SessionState): string {
     const refs = Array.from(state.prune.messages.activeBlockIds)
@@ -7,12 +10,21 @@ export function buildCompressedBlockGuidance(state: SessionState): string {
         .map((id) => `b${id}`)
     const blockCount = refs.length
     const blockList = blockCount > 0 ? refs.join(", ") : "none"
-
-    return [
+    const activeSummaryTokens = getActiveSummaryTokenUsage(state)
+    const guidance = [
         "Compressed block context:",
         `- Active compressed blocks in this session: ${blockCount} (${blockList})`,
         "- If your selected compression range includes any listed block, include each required placeholder exactly once in the summary using `(bN)`.",
-    ].join("\n")
+    ]
+
+    if (blockCount > ACTIVE_BLOCK_ROLLUP_NUDGE_THRESHOLD) {
+        guidance.push(
+            `- Currently: ${blockCount} active compressed blocks totaling ${activeSummaryTokens.toLocaleString()} tokens.`,
+            '- If many old blocks cover settled topics, consider rolling them up: `content: [{blockIds: [1,2,3], summary: "consolidated summary of the merged settled topics"}]`',
+        )
+    }
+
+    return guidance.join("\n")
 }
 
 export function renderMessagePriorityGuidance(priorityLabel: string, refs: string[]): string {
