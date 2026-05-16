@@ -1,5 +1,9 @@
 import { tool } from "@opencode-ai/plugin"
-import type { CompressRangeBoundaryEntry, ToolContext } from "./types"
+import type {
+    CompressBlockRollupEntry,
+    CompressRangeBoundaryEntry,
+    ToolContext,
+} from "./types"
 import { renderBlockForContext, type BlockLike } from "./renderer"
 import { RANGE_FORMAT_EXTENSION } from "../prompts/extensions/tool"
 import { withSessionLock } from "../state/lock"
@@ -102,7 +106,15 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                         const blockIds = previewBlockIds(ctx.state, resolvedPlans.length)
                         const notifications: NotificationEntry[] = []
                         const preparedPlans: Array<{
+                            source: "range"
                             entry: CompressRangeBoundaryEntry
+                            selection: (typeof resolvedPlans)[number]["selection"]
+                            anchorMessageId: string
+                            finalSummary: string
+                            consumedBlockIds: number[]
+                        } | {
+                            source: "block-rollup"
+                            entry: CompressBlockRollupEntry
                             selection: (typeof resolvedPlans)[number]["selection"]
                             anchorMessageId: string
                             finalSummary: string
@@ -111,8 +123,16 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                         let totalCompressedMessages = 0
 
                         for (const [index, plan] of resolvedPlans.entries()) {
-                            if (plan.source !== "range") {
-                                throw new Error("blockIds rollup pipeline is not implemented yet")
+                            if (plan.source === "block-rollup") {
+                                preparedPlans.push({
+                                    source: plan.source,
+                                    entry: plan.entry,
+                                    selection: plan.selection,
+                                    anchorMessageId: plan.anchorMessageId,
+                                    finalSummary: plan.entry.summary,
+                                    consumedBlockIds: plan.consumedBlockIds,
+                                })
+                                continue
                             }
                             const parsedPlaceholders = parseBlockPlaceholders(plan.entry.summary)
                             const missingBlockIds = validateSummaryPlaceholders(
@@ -168,6 +188,7 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                             )
 
                             preparedPlans.push({
+                                source: plan.source,
                                 entry: plan.entry,
                                 selection: plan.selection,
                                 anchorMessageId: plan.anchorMessageId,
@@ -204,7 +225,8 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                                 modelSummary: preparedPlan.finalSummary,
                                 consumedBlocks,
                                 blocksById: searchContext.summaryByBlockId,
-                                mode: "range",
+                                mode:
+                                    preparedPlan.source === "block-rollup" ? "block-rollup" : "range",
                             })
                             const { storedSummary, refBlockIds } = wrapResult
 
@@ -249,8 +271,14 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                                 {
                                     topic: input.topic,
                                     batchTopic: input.topic,
-                                    startId: preparedPlan.entry.startId,
-                                    endId: preparedPlan.entry.endId,
+                                    startId:
+                                        preparedPlan.source === "block-rollup"
+                                            ? `b${preparedPlan.entry.blockIds[0]}`
+                                            : preparedPlan.entry.startId,
+                                    endId:
+                                        preparedPlan.source === "block-rollup"
+                                            ? `b${preparedPlan.entry.blockIds[preparedPlan.entry.blockIds.length - 1]}`
+                                            : preparedPlan.entry.endId,
                                     mode: "range",
                                     runId,
                                     compressMessageId: toolCtx.messageID,

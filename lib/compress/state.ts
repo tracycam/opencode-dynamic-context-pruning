@@ -105,7 +105,7 @@ export interface WrapCompressedSummaryArgs {
         number,
         { summary: string; refBlockIds?: number[]; schemaVersion?: number }
     >
-    mode: "range" | "message"
+    mode: "range" | "message" | "block-rollup"
 }
 
 export interface WrapCompressedSummaryDraftBlock {
@@ -145,7 +145,7 @@ export interface WrapCompressedSummaryResult {
 export function wrapCompressedSummary(
     args: WrapCompressedSummaryArgs,
 ): WrapCompressedSummaryResult {
-    const { blockId, modelSummary, consumedBlocks, blocksById } = args
+    const { blockId, modelSummary, consumedBlocks, blocksById, mode } = args
 
     // Strip any compact marker text the model may have parroted from the
     // compression prompt (e.g. `(bN) — existing compressed block [topic: 
@@ -155,6 +155,20 @@ export function wrapCompressedSummary(
     // marker template generated in range-utils.ts so unrelated text that
     // happens to mention (bN) is untouched.
     const cleaned = stripCompactMarkers(modelSummary)
+
+    if (mode === "block-rollup") {
+        const storedSummary = wrapBlockSummary(blockId, cleaned)
+        return {
+            storedSummary,
+            refBlockIds: [],
+            draftBlock: {
+                summary: storedSummary,
+                refBlockIds: [],
+                schemaVersion: 2,
+                summaryTokens: 0,
+            },
+        }
+    }
 
     // Exact-substring + rendered-content dedup of consumed block content,
     // greedy longest-body-first so a short body that happens to be a
