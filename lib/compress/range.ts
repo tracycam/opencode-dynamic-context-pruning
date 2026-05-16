@@ -1,5 +1,5 @@
 import { tool } from "@opencode-ai/plugin"
-import type { ToolContext } from "./types"
+import type { CompressRangeBoundaryEntry, ToolContext } from "./types"
 import { renderBlockForContext, type BlockLike } from "./renderer"
 import { RANGE_FORMAT_EXTENSION } from "../prompts/extensions/tool"
 import { withSessionLock } from "../state/lock"
@@ -40,28 +40,32 @@ import type { CompressRangeToolArgs } from "./types"
 const MAX_REBASE_ATTEMPTS = 3
 
 function buildSchema() {
+    const rangeEntry = tool.schema.object({
+        startId: tool.schema
+            .string()
+            .describe("Message or block ID marking the beginning of range (e.g. m0001, b2)"),
+        endId: tool.schema
+            .string()
+            .describe("Message or block ID marking the end of range (e.g. m0012, b5)"),
+        summary: tool.schema.string().describe("Complete technical summary replacing all content in range"),
+    })
+    const blockRollupEntry = tool.schema.object({
+        blockIds: tool.schema
+            .array(tool.schema.number().int().positive())
+            .describe("Active compressed block IDs to merge and deactivate (e.g. [1, 2, 3])"),
+        summary: tool.schema
+            .string()
+            .describe("Plain-text consolidated summary replacing the listed compressed blocks"),
+    })
+
     return {
         topic: tool.schema
             .string()
             .describe("Short label (3-5 words) for display - e.g., 'Auth System Exploration'"),
         content: tool.schema
-            .array(
-                tool.schema.object({
-                    startId: tool.schema
-                        .string()
-                        .describe(
-                            "Message or block ID marking the beginning of range (e.g. m0001, b2)",
-                        ),
-                    endId: tool.schema
-                        .string()
-                        .describe("Message or block ID marking the end of range (e.g. m0012, b5)"),
-                    summary: tool.schema
-                        .string()
-                        .describe("Complete technical summary replacing all content in range"),
-                }),
-            )
+            .array(tool.schema.union([rangeEntry, blockRollupEntry]))
             .describe(
-                "One or more ranges to compress, each with start/end boundaries and a summary",
+                "One or more compression entries: either startId/endId range entries or blockIds rollup entries",
             ),
     }
 }
@@ -98,7 +102,7 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                         const blockIds = previewBlockIds(ctx.state, resolvedPlans.length)
                         const notifications: NotificationEntry[] = []
                         const preparedPlans: Array<{
-                            entry: (typeof resolvedPlans)[number]["entry"]
+                            entry: CompressRangeBoundaryEntry
                             selection: (typeof resolvedPlans)[number]["selection"]
                             anchorMessageId: string
                             finalSummary: string
@@ -107,6 +111,9 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                         let totalCompressedMessages = 0
 
                         for (const [index, plan] of resolvedPlans.entries()) {
+                            if (plan.source !== "range") {
+                                throw new Error("blockIds rollup pipeline is not implemented yet")
+                            }
                             const parsedPlaceholders = parseBlockPlaceholders(plan.entry.summary)
                             const missingBlockIds = validateSummaryPlaceholders(
                                 parsedPlaceholders,

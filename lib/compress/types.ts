@@ -11,11 +11,18 @@ export interface ToolContext {
     prompts: PromptStore
 }
 
-export interface CompressRangeEntry {
+export interface CompressRangeBoundaryEntry {
     startId: string
     endId: string
     summary: string
 }
+
+export interface CompressBlockRollupEntry {
+    blockIds: number[]
+    summary: string
+}
+
+export type CompressRangeEntry = CompressRangeBoundaryEntry | CompressBlockRollupEntry
 
 export interface CompressRangeToolArgs {
     topic: string
@@ -63,12 +70,24 @@ export interface ResolvedMessageCompression {
     anchorMessageId: string
 }
 
-export interface ResolvedRangeCompression {
+interface ResolvedRangeCompressionBase {
     index: number
-    entry: CompressRangeEntry
     selection: SelectionResolution
     anchorMessageId: string
+    consumedBlockIds: number[]
 }
+
+export interface ResolvedRangeSelectionCompression extends ResolvedRangeCompressionBase {
+    source: "range"
+    entry: CompressRangeBoundaryEntry
+}
+
+export interface ResolvedBlockRollupCompression extends ResolvedRangeCompressionBase {
+    source: "block-rollup"
+    entry: CompressBlockRollupEntry
+}
+
+export type ResolvedRangeCompression = ResolvedRangeSelectionCompression | ResolvedBlockRollupCompression
 
 export interface ResolvedMessageCompressionsResult {
     plans: ResolvedMessageCompression[]

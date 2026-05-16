@@ -2,6 +2,7 @@ import type { CompressionBlock, SessionState } from "../state"
 import { resolveAnchorMessageId, resolveBoundaryIds, resolveSelection } from "./search"
 import type {
     BoundaryReference,
+    CompressRangeBoundaryEntry,
     CompressRangeToolArgs,
     InjectedSummaryResult,
     ParsedBlockPlaceholder,
@@ -29,13 +30,14 @@ export function validateArgs(args: CompressRangeToolArgs): void {
 
     for (let index = 0; index < args.content.length; index++) {
         const entry = args.content[index]
+        const rangeEntry = entry as Partial<CompressRangeBoundaryEntry> | undefined
         const prefix = `content[${index}]`
 
-        if (typeof entry?.startId !== "string" || entry.startId.trim().length === 0) {
+        if (typeof rangeEntry?.startId !== "string" || rangeEntry.startId.trim().length === 0) {
             throw new Error(`${prefix}.startId is required and must be a non-empty string`)
         }
 
-        if (typeof entry?.endId !== "string" || entry.endId.trim().length === 0) {
+        if (typeof rangeEntry?.endId !== "string" || rangeEntry.endId.trim().length === 0) {
             throw new Error(`${prefix}.endId is required and must be a non-empty string`)
         }
 
@@ -51,6 +53,9 @@ export function resolveRanges(
     state: SessionState,
 ): ResolvedRangeCompression[] {
     return args.content.map((entry, index) => {
+        if (!("startId" in entry) || !("endId" in entry)) {
+            throw new Error(`content[${index}].blockIds rollup is not implemented yet`)
+        }
         const normalizedEntry = {
             startId: entry.startId.trim(),
             endId: entry.endId.trim(),
@@ -67,9 +72,11 @@ export function resolveRanges(
 
         return {
             index,
+            source: "range",
             entry: normalizedEntry,
             selection,
             anchorMessageId: resolveAnchorMessageId(startReference),
+            consumedBlockIds: [],
         }
     })
 }
@@ -95,8 +102,16 @@ export function validateNonOverlapping(plans: ResolvedRangeCompression[]): void 
             continue
         }
 
+        const previousLabel =
+            previous.source === "range"
+                ? `${previous.entry.startId}..${previous.entry.endId}`
+                : `blocks ${previous.entry.blockIds.join(",")}`
+        const currentLabel =
+            current.source === "range"
+                ? `${current.entry.startId}..${current.entry.endId}`
+                : `blocks ${current.entry.blockIds.join(",")}`
         issues.push(
-            `content[${previous.index}] (${previous.entry.startId}..${previous.entry.endId}) overlaps content[${current.index}] (${current.entry.startId}..${current.entry.endId}). Overlapping ranges cannot be compressed in the same batch.`,
+            `content[${previous.index}] (${previousLabel}) overlaps content[${current.index}] (${currentLabel}). Overlapping ranges cannot be compressed in the same batch.`,
         )
     }
 
