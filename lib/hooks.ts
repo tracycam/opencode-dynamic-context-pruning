@@ -264,11 +264,26 @@ export function createCommandExecuteHandler(
             }
 
             if (subcommand === "cleanup") {
-                await handleCleanupCommand({
+                const result = await handleCleanupCommand({
                     ...commandCtx,
                     args: subArgs,
                 })
-                throw new Error("__DCP_CLEANUP_HANDLED__")
+                if (!result.prompt) {
+                    throw new Error("__DCP_CLEANUP_HANDLED__")
+                }
+
+                state.manualMode = "compress-pending"
+                state.pendingManualTrigger = {
+                    sessionId: input.sessionID,
+                    prompt: result.prompt,
+                }
+                const rawArgs = (input.arguments || "").trim()
+                output.parts.length = 0
+                output.parts.push({
+                    type: "text",
+                    text: rawArgs ? `/dcp ${rawArgs}` : `/dcp ${subcommand}`,
+                })
+                return
             }
 
             if (subcommand === "decompress") {
