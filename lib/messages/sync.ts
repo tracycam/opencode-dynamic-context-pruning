@@ -104,6 +104,7 @@ export const syncCompressionBlocks = (
         }
     }
 
+    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, allBlockIds, activeBlockIds (PC-sync-rebuild-composition)
     for (const entry of messagesState.byMessageId.values()) {
         const allBlockIds = Array.isArray(entry.allBlockIds)
             ? [...new Set(entry.allBlockIds.filter((id) => Number.isInteger(id) && id > 0))]

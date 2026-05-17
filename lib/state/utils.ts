@@ -8,8 +8,9 @@ import type {
 import { isIgnoredUserMessage, messageHasCompress } from "../messages/query"
 import { isMessageWithInfo } from "../messages/shape"
 import { countTokens } from "../token-utils"
-import { Logger } from "../logger"
+import { Logger, rateLimitedWarn } from "../logger"
 import { renderBlockForContext } from "../compress/renderer"
+import { compactPruneMessagesState } from "./gc"
 
 export const isMessageCompacted = (state: SessionState, msg: WithParts): boolean => {
     if (!isMessageWithInfo(msg)) {
@@ -19,6 +20,7 @@ export const isMessageCompacted = (state: SessionState, msg: WithParts): boolean
     if (msg.info.time.created < state.lastCompaction) {
         return true
     }
+    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, allBlockIds, activeBlockIds (PC-persistence-roundtrip)
     const pruneEntry = state.prune.messages.byMessageId.get(msg.info.id)
     if (pruneEntry && pruneEntry.activeBlockIds.length > 0) {
         return true
@@ -41,15 +43,43 @@ function toIntegerArray(value: unknown): number[] {
         : []
 }
 
-const logger = new Logger(false)
+const logger = new Logger(true)
 
 const toNumberArray = toIntegerArray
+
+let lastSerializeGcInfoLog = 0
+const SERIALIZE_GC_INFO_LOG_INTERVAL_MS = 60_000
+
+function logSerializeGcInfo(blocksPre: number, blocksPost: number): void {
+    const now = Date.now()
+    if (now - lastSerializeGcInfoLog < SERIALIZE_GC_INFO_LOG_INTERVAL_MS) {
+        return
+    }
+    lastSerializeGcInfoLog = now
+    logger.info(`dcp.gc.serialize blocks_pre=${blocksPre} blocks_post=${blocksPost}`)
+}
 
 export function serializePruneMessagesState(
     messagesState: PruneMessagesState,
 ): PersistedPruneMessagesState {
+    const blocksPre = messagesState.blocksById.size
+    let serializableState = messagesState
+
+    if (process.env.OPENCODE_DCP_GC !== "0") {
+        try {
+            serializableState = compactPruneMessagesState(messagesState)
+            logSerializeGcInfo(blocksPre, serializableState.blocksById.size)
+        } catch (error) {
+            rateLimitedWarn(
+                "session=unknown:dcp.gc.serialize compact failed",
+                `dcp.gc.serialize compact failed error=${error instanceof Error ? error.message : String(error)}`,
+            )
+            serializableState = messagesState
+        }
+    }
+
     const blocksById: Record<string, CompressionBlock> = {}
-    for (const [blockId, block] of messagesState.blocksById.entries()) {
+    for (const [blockId, block] of serializableState.blocksById.entries()) {
         const persistedBlock: CompressionBlock = {
             ...block,
         }
@@ -66,12 +96,12 @@ export function serializePruneMessagesState(
     }
 
     return {
-        byMessageId: Object.fromEntries(messagesState.byMessageId),
+        byMessageId: Object.fromEntries(serializableState.byMessageId),
         blocksById,
-        activeBlockIds: Array.from(messagesState.activeBlockIds),
-        activeByAnchorMessageId: Object.fromEntries(messagesState.activeByAnchorMessageId),
-        nextBlockId: messagesState.nextBlockId,
-        nextRunId: messagesState.nextRunId,
+        activeBlockIds: Array.from(serializableState.activeBlockIds),
+        activeByAnchorMessageId: Object.fromEntries(serializableState.activeByAnchorMessageId),
+        nextBlockId: serializableState.nextBlockId,
+        nextRunId: serializableState.nextRunId,
     }
 }
 

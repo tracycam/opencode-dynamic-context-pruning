@@ -255,6 +255,7 @@ export async function sendCompressNotification(
         message = notificationHeader
 
         const activePrunedMessages = new Map<string, number>()
+        // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, activeBlockIds (PC-tokenCount)
         for (const [messageId, entry] of state.prune.messages.byMessageId) {
             if (entry.activeBlockIds.length > 0) {
                 activePrunedMessages.set(messageId, entry.tokenCount)

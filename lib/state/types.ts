@@ -63,6 +63,7 @@ export interface CompressionBlock {
 }
 
 export interface PruneMessagesState {
+    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, allBlockIds, activeBlockIds (schema source)
     byMessageId: Map<string, PrunedMessageEntry>
     blocksById: Map<number, CompressionBlock>
     activeBlockIds: Set<number>
@@ -74,6 +75,13 @@ export interface PruneMessagesState {
 export interface Prune {
     tools: Map<string, number>
     messages: PruneMessagesState
+    /**
+     * Prune snapshot marker.
+     * version 0 = legacy pre-GC; version 1 = compacted reachability snapshot.
+     */
+    snapshot?: {
+        version: number
+    }
 }
 
 export interface PendingManualTrigger {

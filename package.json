@@ -24,7 +24,7 @@
         "prepublishOnly": "npm run check:package",
         "dev": "opencode plugin dev",
         "typecheck": "tsc --noEmit",
-        "test": "node --import tsx --test tests/*.test.ts",
+        "test": "sh -c 'if [ \"$#\" -gt 0 ]; then case \"$1\" in */*) target=\"$1\" ;; *) target=\"tests/$1\" ;; esac; node --import tsx --test -- \"$target\"; else node --import tsx --test tests/*.test.ts; fi' sh",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "dcp": "tsx scripts/print.ts"

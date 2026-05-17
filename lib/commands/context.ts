@@ -132,6 +132,7 @@ function analyzeTokens(state: SessionState, messages: WithParts[]): TokenBreakdo
         allMessageIds.add(msg.info.id)
         const parts = Array.isArray(msg.parts) ? msg.parts : []
         const isCompacted = isMessageCompacted(state, msg)
+        // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: activeBlockIds (PC-no-drop-active, PC-activeBlockIds-derived)
         const pruneEntry = state.prune.messages.byMessageId.get(msg.info.id)
         const isMessagePruned = !!pruneEntry && pruneEntry.activeBlockIds.length > 0
         const isIgnoredUser = isIgnoredUserMessage(msg)

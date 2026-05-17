@@ -38,6 +38,7 @@ export function computeUntrackedRanges(
             continue
         }
 
+        // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: activeBlockIds (PC-activeBlockIds-derived)
         const entry = _state.prune.messages.byMessageId.get(message.info.id)
         const isUntracked = !entry || entry.activeBlockIds.length === 0
 
