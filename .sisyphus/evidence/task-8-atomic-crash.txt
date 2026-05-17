@@ -1,0 +1,14 @@
+✔ interrupted save leaves target as V0 or V1, never partial JSON (998.459105ms)
+ℹ attempt 1: target remained parseable JSON at V0
+ℹ attempt 2: target remained parseable JSON at V0
+ℹ attempt 3: target remained parseable JSON at V0
+ℹ attempt 4: target remained parseable JSON at V0
+ℹ attempt 5: target remained parseable JSON at V0
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1181.846262

@@ -1,0 +1,19 @@
+# Task 30 — dry-run worst-case session (longest single-session migration latency)
+
+xdg_data_home=/tmp/dcp-dryrun
+storage_dir=/tmp/dcp-dryrun/opencode/storage/plugin/dcp
+sample_size=100
+
+session_id=ses_range_compress_limit_fail_1778873670294
+latency_ms=133.088
+pre_bytes=803199
+post_bytes=802030
+pre_blocks=2
+post_blocks=2
+pre_snapshot_version=<none>
+post_snapshot_version=1
+throw_or_ok=ok
+render_diff_or_ok=ok
+
+# acceptance: latency <= 1500 ms
+gate_latency_ok=true

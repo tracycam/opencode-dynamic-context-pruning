@@ -1,0 +1,8 @@
+T2 placeholder parser rejection evidence
+prose input: the algorithm in (b3) was refactored
+prose refs: []
+fenced input: "```ts\n(b3)\n```"
+fenced refs: []
+inline input: inline `(b3)` only
+inline refs: []
+assertion: prose mentions and code/backtick placeholders were not backfilled.

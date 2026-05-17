@@ -1,0 +1,12 @@
+Target: `tests/structural-refs.test.ts`
+
+Single-file run:
+- Command: `npm test -- tests/structural-refs.test.ts`
+- Result: 124 pass / 0 fail
+
+Full suite run:
+- Command: `npm test`
+- Result: 124 pass / 0 fail
+
+Diagnostics:
+- `lsp_diagnostics` on the new test file reported only an import-order info notice; no errors.

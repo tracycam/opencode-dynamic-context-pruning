@@ -1,0 +1,96 @@
+Task: T6 Lock Primitives — Serialization Evidence
+
+Created file:
+- lib/state/lock.ts
+
+Exports:
+- class LockTimeoutError extends Error
+- interface LockHandle { sessionId: string; lockPath: string }
+- async function acquireSessionLock(sessionId): Promise<LockHandle>
+- async function releaseSessionLock(handle): Promise<void>
+- async function withSessionLock<T>(sessionId, fn): Promise<T>
+
+Lock path:
+  ${XDG_DATA_HOME || ~/.local/share}/opencode/storage/plugin/dcp/{sessionId}.json.lock
+  (sibling to the persistence data file at {sessionId}.json)
+
+Lock content:
+  JSON `{ pid: process.pid, timestamp: Date.now() }`
+
+--- Sequential Acquire Probe ---
+Probe: .sisyphus/drafts/lock-serialize-probe.mts (isolated XDG_DATA_HOME)
+
+Output:
+  [+    0ms] acquire #1 (holder)
+  [+    3ms] acquired #1; lock path = $TMP/opencode/storage/plugin/dcp/ses_probe_serialize.json.lock
+  [+    3ms] acquire #2 (waiter) started
+  [+  254ms] releasing #1 now
+  [+  261ms] acquired #2 after 261 ms
+  [+  261ms] released #2
+  [+  261ms] --- result ---
+  [+  261ms] #1 released at ~255ms; #2 returned at ~261ms
+  PASS: second acquire waited for first to release
+
+Interpretation:
+  - #1 acquired the lock at t=3ms and immediately returned LockHandle.
+  - #2 started acquire at t=3ms but its Promise did not resolve until t=261ms.
+  - #1 released at t=255ms; #2 returned 6ms later (one 50ms retry tick had not elapsed,
+    so the loop observed the unlink on the next iteration).
+  - Conclusion: sequential acquires on the same session ARE serialized.
+
+--- withSessionLock try/finally ---
+Output:
+  [+  262ms] inside withSessionLock; about to throw
+  [+  263ms] caught error from withSessionLock: intentional failure inside critical section
+  PASS: withSessionLock released lock in finally on error
+
+Verification: after the wrapped function threw, a follow-up acquireSessionLock on the
+same sessionId returned immediately (no leaked lock file).
+
+--- Key code section ---
+acquireSessionLock loop (lib/state/lock.ts:117-154):
+
+    for (let attempt = 0; attempt < MAX_ACQUIRE_ATTEMPTS; attempt++) {
+        try {
+            // "wx" is atomic on POSIX: fails with EEXIST if the path already exists.
+            const fileHandle = await open(lockPath, "wx")
+            try {
+                const content: LockFileContent = {
+                    pid: process.pid,
+                    timestamp: Date.now(),
+                }
+                await fileHandle.writeFile(JSON.stringify(content), "utf-8")
+            } finally {
+                await fileHandle.close()
+            }
+            return { sessionId, lockPath }
+        } catch (err: any) {
+            if (err?.code !== "EEXIST") {
+                throw err
+            }
+        }
+        // EEXIST -> readLockFile + takeover decision (see task-6-stale-takeover.txt)
+        // Otherwise sleep(50ms) and retry.
+        await sleep(RETRY_DELAY_MS)
+    }
+    throw new LockTimeoutError(...)
+
+withSessionLock (lib/state/lock.ts:185-194):
+
+    export async function withSessionLock<T>(
+        sessionId: string,
+        fn: () => Promise<T>,
+    ): Promise<T> {
+        const handle = await acquireSessionLock(sessionId)
+        try {
+            return await fn()
+        } finally {
+            await releaseSessionLock(handle)
+        }
+    }
+
+--- Typecheck ---
+  $ npm run typecheck
+  > @tarquinen/opencode-dcp@3.1.11 typecheck
+  > tsc --noEmit
+  (0 errors)

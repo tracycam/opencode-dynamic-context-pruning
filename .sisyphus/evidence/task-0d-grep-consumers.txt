@@ -1,0 +1,56 @@
+### Canonical 14 consumer files (non-test) ###
+# Command: grep -rl 'byMessageId' lib --include='*.ts' | grep -v -E '\.test\.|\.spec\.' | sort -u
+# Verified count: 14
+
+lib/commands/context.ts
+lib/commands/decompress.ts
+lib/commands/recompress.ts
+lib/commands/stats.ts
+lib/compress/message-utils.ts
+lib/compress/protected-content.ts
+lib/compress/state.ts
+lib/messages/prune.ts
+lib/messages/sync.ts
+lib/state/coverage.ts
+lib/state/persistence.ts
+lib/state/types.ts
+lib/state/utils.ts
+lib/ui/notification.ts
+
+### Every occurrence (file:line) ###
+# Command: grep -rn 'byMessageId' lib --include='*.ts' | grep -v -E '\.test\.|\.spec\.' | sort -t: -k1,1 -k2,2n
+# Total occurrences: 33 across 14 files
+
+lib/commands/context.ts:135:        const pruneEntry = state.prune.messages.byMessageId.get(msg.info.id)
+lib/commands/context.ts:198:    for (const [id, entry] of state.prune.messages.byMessageId) {
+lib/commands/decompress.ts:88:    for (const [messageId, entry] of messagesState.byMessageId) {
+lib/commands/decompress.ts:244:        const entry = messagesState.byMessageId.get(messageId)
+lib/commands/recompress.ts:41:    for (const [messageId, entry] of messagesState.byMessageId) {
+lib/commands/recompress.ts:193:    for (const [messageId, entry] of messagesState.byMessageId) {
+lib/commands/stats.ts:117:    for (const entry of state.prune.messages.byMessageId.values()) {
+lib/compress/message-utils.ts:236:    const pruneEntry = state.prune.messages.byMessageId.get(messageId)
+lib/compress/protected-content.ts:49:        const existingCompressionEntry = state.prune.messages.byMessageId.get(messageId)
+lib/compress/protected-content.ts:89:        const existingCompressionEntry = state.prune.messages.byMessageId.get(messageId)
+lib/compress/protected-content.ts:144:        const existingCompressionEntry = state.prune.messages.byMessageId.get(messageId)
+lib/compress/state.ts:228:        const entry = messagesState.byMessageId.get(messageId)
+lib/compress/state.ts:324:            const entry = messagesState.byMessageId.get(messageId)
+lib/compress/state.ts:334:        const existing = messagesState.byMessageId.get(messageId)
+lib/compress/state.ts:337:            messagesState.byMessageId.set(messageId, {
+lib/compress/state.ts:359:        const existing = messagesState.byMessageId.get(messageId)
+lib/compress/state.ts:374:        const entry = messagesState.byMessageId.get(messageId)
+lib/messages/prune.ts:204:        state.prune.messages.byMessageId.size === 0 &&
+lib/messages/prune.ts:260:        const pruneEntry = state.prune.messages.byMessageId.get(msgId)
+lib/messages/sync.ts:107:    for (const entry of messagesState.byMessageId.values()) {
+lib/state/coverage.ts:41:        const entry = _state.prune.messages.byMessageId.get(message.info.id)
+lib/state/persistence.ts:17:    byMessageId: Record<string, PrunedMessageEntry>
+lib/state/persistence.ts:338:                    result.totalMessages += state.prune.messages?.byMessageId
+lib/state/persistence.ts:339:                        ? Object.keys(state.prune.messages.byMessageId).length
+lib/state/types.ts:66:    byMessageId: Map<string, PrunedMessageEntry>
+lib/state/utils.ts:22:    const pruneEntry = state.prune.messages.byMessageId.get(msg.info.id)
+lib/state/utils.ts:30:    byMessageId: Record<string, PrunedMessageEntry>
+lib/state/utils.ts:69:        byMessageId: Object.fromEntries(messagesState.byMessageId),
+lib/state/utils.ts:133:        byMessageId: new Map<string, PrunedMessageEntry>(),
+lib/state/utils.ts:157:    if (persisted.byMessageId && typeof persisted.byMessageId === "object") {
+lib/state/utils.ts:158:        for (const [messageId, entry] of Object.entries(persisted.byMessageId)) {
+lib/state/utils.ts:183:            state.byMessageId.set(messageId, {
+lib/ui/notification.ts:258:        for (const [messageId, entry] of state.prune.messages.byMessageId) {

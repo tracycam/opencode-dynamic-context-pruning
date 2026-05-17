@@ -1,0 +1,6 @@
+Snowball regression evidence for the dedup / render fixes.
+
+Run:
+`npm test -- tests/snowball-regression.test.ts 2>&1`
+
+Record the observed result here after verification.

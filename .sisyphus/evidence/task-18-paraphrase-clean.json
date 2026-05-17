@@ -1,0 +1,20 @@
+{
+    "task": "T18 body leak guard",
+    "case": "paraphrased rollup with no 256-character verbatim shingle from consumed body",
+    "algorithm": {
+        "shingleSize": 256,
+        "step": 128,
+        "operationCap": 10000,
+        "thresholdBytes": 2048,
+        "comparison": "draftSummary.includes(shingle)"
+    },
+    "input": {
+        "draft": "A rewritten explanation preserves the key decisions, constraints, and outcomes without copying any 256-character span from the consumed block.",
+        "consumedBodyDescription": "Original child body is represented as distinct source text whose exact 256-character shingles are absent from the draft."
+    },
+    "expectedResult": {
+        "leak": false,
+        "bytes": 0,
+        "skipped": false
+    }
+}

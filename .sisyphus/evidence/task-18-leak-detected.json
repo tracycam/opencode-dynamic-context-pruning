@@ -1,0 +1,21 @@
+{
+    "task": "T18 body leak guard",
+    "case": "5KiB verbatim child body copied into draft rollup",
+    "algorithm": {
+        "shingleSize": 256,
+        "step": 128,
+        "operationCap": 10000,
+        "thresholdBytes": 2048,
+        "comparison": "draftSummary.includes(shingle)"
+    },
+    "input": {
+        "draftStoredSummaryBytes": 5120,
+        "consumedStoredSummaryBytes": 5120,
+        "verbatimCopiedBytes": 5120
+    },
+    "expectedResult": {
+        "leak": true,
+        "bytes": 9984,
+        "skipped": false
+    }
+}

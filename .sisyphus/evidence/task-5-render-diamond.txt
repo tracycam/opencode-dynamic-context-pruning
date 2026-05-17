@@ -1,0 +1,37 @@
+Task: T5 Renderer — Diamond DAG
+
+Diamond DAG trace (b1 legacy v1, b2->b1, b3->b1, b5->b2 and b5->b3):
+  b1.summary = "X"             refBlockIds=undefined
+  b2.summary = "(b1) D"        refBlockIds=[1]
+  b3.summary = "(b1) E"        refBlockIds=[1]
+  b5.summary = "(b2) (b3)"     refBlockIds=[2,3]
+
+Two-set Phase 0 Contract D behavior:
+  expanding   = cycle detector, pop on exit (call-stack)
+  renderedOnce = diamond dedup, never deleted within top-level call
+
+render(b5):
+  enter b5: expanding={5}
+    enter b2: expanding={2,5}
+      enter b1: legacy v1 -> return "X", renderedOnce={1}
+    substitute "(b1)" in "(b1) D" -> "X D"
+    exit b2: expanding={5}, renderedOnce={1,2}
+    enter b3: expanding={3,5}
+      enter b1: renderedOnce.has(1) -> return "(b1) [already expanded above]"
+    substitute "(b1)" in "(b1) E" -> "(b1) [already expanded above] E"
+    exit b3: expanding={5}, renderedOnce={1,2,3}
+  substitute "(b2)" in "(b2) (b3)" -> "X D (b3)"
+  substitute "(b3)" in "X D (b3)" -> "X D (b1) [already expanded above] E"
+  exit b5: expanding={}, renderedOnce={1,2,3,5}
+
+Result text: "X D (b1) [already expanded above] E"
+
+Invariants:
+  count("X")                          = 1  (b1 content appears exactly once)
+  count("[already expanded above]")   = 1  (one diamond-dedup marker)
+  contains "D"                        = true
+  contains "E"                        = true
+  contains "(b1) [already expanded above]" = true
+
+Verification: npx tsx /tmp/opencode/render-trace.ts (DIAMOND DAG block)
+Typecheck: npm run typecheck -> 0 errors

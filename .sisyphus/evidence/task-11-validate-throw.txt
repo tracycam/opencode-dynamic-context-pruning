@@ -1,0 +1,3 @@
+self-ref => ValidationError("self-ref")
+forward-ref => ValidationError("forward-ref")
+missing => warn and filter

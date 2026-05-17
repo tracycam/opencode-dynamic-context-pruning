@@ -1,0 +1,25 @@
+Task 13 evidence: /dcp recompress gracefully handles GC'd inactive block references.
+
+Scenario covered by tests/compression-groups.test.ts:
+- Fabricated a session state whose byMessageId entry still references inactive block id 99.
+- Simulated post-compaction/GC state by leaving blocksById empty, so block 99 is absent.
+- Invoked handleRecompressCommand with args: [] (equivalent to /dcp recompress list mode).
+
+Observed result:
+- Command did not throw.
+- Ignored command response was:
+  Usage: /dcp recompress <n>
+
+  No recompressible blocks found. Previous compressions have been compacted. Use /dcp compress to create a new compression.
+
+Focused verification run:
+- node --import tsx --test tests/compression-targets.test.ts
+  pass 3, fail 0
+- node --import tsx --test tests/compression-groups.test.ts
+  pass 4, fail 0
+
+Full verification run:
+- npm run typecheck
+  exit 0
+- npm test
+  pass 203, fail 0 (201 baseline tests plus 2 new T13 coverage tests)

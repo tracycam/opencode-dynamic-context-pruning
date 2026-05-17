@@ -1,0 +1,12 @@
+T2+T7 schema round-trip evidence
+
+- CompressionBlock now carries optional `refBlockIds?: number[]` and `schemaVersion?: number` in `lib/state/types.ts`.
+- `serializePruneMessagesState` now preserves those fields when present and omits them when undefined.
+- `loadPruneMessagesState` routes each block independently:
+  - legacy/1 → v1 path, `refBlockIds` skipped
+  - 2 → v2 path, `refBlockIds` parsed with `Array.isArray` + `Number.isInteger`
+  - unknown → warning logged, treated as v1
+- File-level `schemaVersion` in `lib/state/persistence.ts` was not modified.
+
+Verification:
+- `npm run typecheck` (expected: 0 errors)

@@ -1,0 +1,2 @@
+switched_to=a
+verified_target=/home/rate/.opencode/slots/dcp-a

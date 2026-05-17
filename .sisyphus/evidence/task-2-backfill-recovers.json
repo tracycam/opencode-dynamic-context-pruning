@@ -1,0 +1,20 @@
+{
+  "task": "T2 placeholder backfill parser",
+  "structuralSummary": "(b3)\n(b7)",
+  "consumedBlocks": "Map{3: alpha body, 7: beta body}",
+  "dedupOnlyRefBlockIds": [],
+  "parsedBackfillRefBlockIds": [
+    3,
+    7
+  ],
+  "wrapCompressedSummaryRefBlockIds": [
+    3,
+    7
+  ],
+  "messageModeRefBlockIds": [],
+  "unconsumedRangeRefBlockIds": [],
+  "largeBlockIdRefs": [
+    1000
+  ],
+  "assertion": "deduplicateBlockContent found no replacements; range-mode backfill recovered consumed structural refs [3, 7] while message mode and unconsumed active refs remained empty."
+}

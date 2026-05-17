@@ -1,0 +1,3 @@
+feat/state-snapshot-gc HEAD: ee20a007d2118c789c1ae18a6c83ee7963adba7f
+feat/blockids-rollup HEAD:   ee20a007d2118c789c1ae18a6c83ee7963adba7f
+MATCH: YES — feat/state-snapshot-gc correctly branched from feat/blockids-rollup HEAD

@@ -1,0 +1,7 @@
+Documented evidence for concurrent compress locking in the compression pipeline.
+
+`withSessionLock` wraps the critical section in both `lib/compress/range.ts` and `lib/compress/message.ts`.
+`finalizeSession` was split so persistence stays inside the lock (`persistCompressionState`) and notifications are sent after releasing it (`sendCompressionNotification`).
+
+Evidence command:
+`grep -n "withSessionLock\|persistCompressionState\|sendCompressionNotification" lib/compress/range.ts lib/compress/message.ts lib/compress/pipeline.ts`

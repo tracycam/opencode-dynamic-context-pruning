@@ -1,0 +1,92 @@
+================================================================
+T19 — Lockfile concurrency tests — evidence
+================================================================
+
+File created: tests/lockfile-concurrency.test.ts (200 lines)
+Source under test: lib/state/lock.ts (unchanged — test-only task)
+
+----------------------------------------------------------------
+1. Single-file run
+   $ node --import tsx --test tests/lockfile-concurrency.test.ts
+----------------------------------------------------------------
+✔ two concurrent acquires on the same lock path serialize (212.449824ms)
+✔ stale lock from a dead PID is taken over quickly (no 30s wait) (3.541836ms)
+✔ withSessionLock cleans up the lock file after success and after throw (5.177366ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 382.013771
+
+----------------------------------------------------------------
+2. Full suite (regression check)
+   $ npm test
+----------------------------------------------------------------
+ℹ tests 115
+ℹ suites 0
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1370.334885
+
+Baseline (post-T18): 112 pass / 0 fail
+After T19:           115 pass / 0 fail   (+3 new tests, 0 regressions)
+
+----------------------------------------------------------------
+3. Methodology per test
+----------------------------------------------------------------
+(a) Concurrent acquires serialize
+    Two `acquireSessionLock(sessionId)` calls launched via Promise.all,
+    each holds for 100ms then releases. Acquisition timestamps are
+    captured immediately after `await acquireSessionLock(...)` resolves;
+    release timestamps immediately after `await releaseSessionLock(...)`.
+    Assertion: second.acquireFinishedAt >= first.releasedAt
+    Observed: total wall time ~212ms (≈ 2 × 100ms hold), proving the
+    second waited for the first's release rather than holding in parallel.
+
+(b) Dead-PID takeover < 1000ms
+    Plant `{ pid: 9_999_999, timestamp: Date.now() }` (fresh) at the
+    lock path; sanity-check kill(9_999_999, 0) raises ESRCH first.
+    Measure `await acquireSessionLock(sessionId)` duration.
+    Observed: ~3.5ms (well under the 1000ms ceiling). If the ESRCH
+    short-circuit were broken, the loop would wait ~30s on age or
+    time out around 5s — neither happens.
+
+(c) withSessionLock cleanup on both success and throw
+    Inside the critical section assert `existsSync(lockPath) === true`.
+    After resolve OR throw, assert `existsSync(lockPath) === false`.
+    Reject path uses `assert.rejects(fn, /boom from critical section/)`
+    to confirm the original error propagates. Final follow-up
+    acquire/release pair proves the path is reusable immediately
+    (no orphaned lockfile left behind from either branch).
+
+----------------------------------------------------------------
+4. Test isolation
+----------------------------------------------------------------
+- XDG_DATA_HOME   = $TMPDIR/opencode-dcp-lock-concurrency-tests-${pid}
+- XDG_CONFIG_HOME = $TMPDIR/opencode-dcp-lock-concurrency-config-tests-${pid}
+- `lib/state/lock.ts` captures XDG_DATA_HOME at MODULE LOAD time into
+  the module-level `STORAGE_DIR` constant. Static top-level
+  `import { ... } from "../lib/state/lock"` would evaluate before the
+  env vars are set (ES module hoisting), so the test uses a top-level
+  `await import("../lib/state/lock")` AFTER assigning env vars. This
+  mirrors the runtime probes at .sisyphus/drafts/lock-{serialize,stale}-probe.mts
+  that the T6 evidence relied on.
+- Sessions used: ses_t19_concurrent, ses_t19_dead_pid, ses_t19_cleanup
+  (distinct per test → no cross-test lockfile interference).
+
+----------------------------------------------------------------
+5. LSP diagnostics on tests/lockfile-concurrency.test.ts
+----------------------------------------------------------------
+- information[biome] organize-imports notice (sort order is identical
+  to tests/compress-range.test.ts and tests/snowball-regression.test.ts
+  which do not fire this rule; treating as cosmetic).
+- warning[biome] noExplicitAny on `catch (err: any)` — matches the
+  existing pattern in lib/state/lock.ts:97 and lib/state/persistence.ts;
+  learnings.md T6 explicitly documents this style as accepted.
+- ZERO errors.

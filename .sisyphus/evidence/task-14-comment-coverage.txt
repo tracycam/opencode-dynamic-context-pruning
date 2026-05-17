@@ -1,0 +1,19 @@
+$ grep -rn 'byMessageId: rebuilt by lib/state/gc.ts' lib --include='*.ts' | sort
+
+lib/commands/context.ts:135:        // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: activeBlockIds (PC-no-drop-active, PC-activeBlockIds-derived)
+lib/commands/decompress.ts:88:    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, activeBlockIds (PC-tokenCount)
+lib/commands/recompress.ts:44:    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, activeBlockIds (PC-tokenCount)
+lib/commands/stats.ts:117:    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: activeBlockIds (PC-no-drop-active)
+lib/compress/message-utils.ts:236:    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: activeBlockIds (PC-activeBlockIds-derived)
+lib/compress/protected-content.ts:49:        // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: activeBlockIds (PC-activeBlockIds-derived)
+lib/compress/state.ts:262:        // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, allBlockIds, activeBlockIds (PC-tokenCount-monotone, PC-allBlockIds-append)
+lib/messages/prune.ts:203:    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: activeBlockIds (PC-activeBlockIds-derived)
+lib/messages/sync.ts:107:    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, allBlockIds, activeBlockIds (PC-sync-rebuild-composition)
+lib/state/coverage.ts:41:        // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: activeBlockIds (PC-activeBlockIds-derived)
+lib/state/persistence.ts:20:    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, allBlockIds, activeBlockIds (PC-persistence-roundtrip, PC-no-drop-active)
+lib/state/types.ts:66:    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, allBlockIds, activeBlockIds (schema source)
+lib/state/utils.ts:23:    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, allBlockIds, activeBlockIds (PC-persistence-roundtrip)
+lib/ui/notification.ts:258:        // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, activeBlockIds (PC-tokenCount)
+
+$ grep -r 'byMessageId: rebuilt by lib/state/gc.ts' lib --include='*.ts' | wc -l
+14

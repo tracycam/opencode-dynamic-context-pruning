@@ -1,0 +1,7 @@
+Documented evidence for compression block ref state in `lib/compress/state.ts`.
+
+`applyCompressionState` now validates incoming block refs with `validateBlockRefs` before storing them.
+New blocks created from `input.refBlockIds` are written with `block.refBlockIds = input.refBlockIds` and `block.schemaVersion = 2`.
+
+Evidence command:
+`grep -n "refBlockIds\|schemaVersion\|validateBlockRefs" lib/compress/state.ts | head -20`

@@ -1,0 +1,24 @@
+{
+  "scenario": "planned block-rollup rebased after concurrent deactivation",
+  "state": {
+    "nextBlockId": 100,
+    "blocksById": {
+      "1": { "active": true },
+      "2": { "active": false, "deactivatedByBlockId": 99 }
+    }
+  },
+  "plan": {
+    "selection": { "requiredBlockIds": [] },
+    "consumedBlockIds": [1, 2]
+  },
+  "result": {
+    "ok": true,
+    "name": "RebaseConflict",
+    "message": "Planned compression consumed inactive block IDs: b2",
+    "warned": {
+      "event": "rebase_rejected",
+      "conflicting_ids": [2],
+      "reason": "consumedBlockIds_inactive"
+    }
+  }
+}

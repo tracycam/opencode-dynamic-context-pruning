@@ -1,0 +1,97 @@
+Task: T6 Lock Primitives — Stale Takeover Evidence
+
+Two takeover modes verified in lib/state/lock.ts:
+
+  1. Dead PID (process.kill(pid, 0) -> ESRCH) -> IMMEDIATE takeover (no 30s wait).
+  2. Alive PID + age > 30_000 ms             -> console.warn + takeover.
+  3. Otherwise (alive + fresh)                -> sleep(50ms) + retry, up to 100 attempts.
+
+Probe: .sisyphus/drafts/lock-stale-probe.mts (isolated XDG_DATA_HOME)
+
+--- Case 1: Dead PID immediate takeover ---
+Setup: planted a lock with pid=9999999 (verified ESRCH) AND a FRESH timestamp
+(Date.now()). If the implementation only checked age, this lock would not be
+treated as stale and acquireSessionLock would wait the full 5 seconds before
+timing out. The ESRCH path must beat the age path.
+
+Output:
+  [+    0ms] --- Case 1: dead PID (ESRCH) immediate takeover ---
+  [+    1ms] planted lock pid= 9999999 timestamp=now (fresh)
+  [+    3ms] acquired in 2 ms (expected <500ms because ESRCH bypasses 30s wait)
+  PASS: dead PID acquired immediately (no 30s wait)
+
+Interpretation:
+  - Acquire returned in 2ms despite the fresh timestamp.
+  - This confirms ESRCH takeover precedes the age check, per task spec.
+
+--- Case 2: Alive PID + stale timestamp ---
+Setup: planted a lock with pid=process.pid (our own, definitely alive) and
+timestamp = Date.now() - 60_000 (60 seconds in the past). Captured console.warn.
+
+Output:
+  [+    4ms] --- Case 2: alive PID + stale (>30s) takeover ---
+  [+    4ms] planted lock pid= 186577 (alive, self) timestamp= -60s
+  [+    6ms] acquired in 2 ms
+  [+    6ms] captured warnings: [
+    '[dcp] Stale lock detected for session ses_stale_lock (pid=186577, age=60001ms); taking over.'
+  ]
+  PASS: stale acquire returned quickly via stale-takeover path
+  PASS: console.warn was emitted for stale lock
+
+Interpretation:
+  - Acquire returned in 2ms even though the holder pid is alive.
+  - console.warn fired exactly once with sessionId, pid, and age.
+
+--- Key code section ---
+Takeover decision in acquireSessionLock (lib/state/lock.ts:140-160):
+
+    // EEXIST: a lock file is present (or appears to be). Decide what to do.
+    const existing = await readLockFile(lockPath)
+
+    if (existing) {
+        if (!isProcessAlive(existing.pid)) {
+            // Holder process is dead -> immediate takeover, no delay.
+            await safeUnlink(lockPath)
+            continue
+        }
+        const age = Date.now() - existing.timestamp
+        if (age > STALE_LOCK_MS) {
+            console.warn(
+                `[dcp] Stale lock detected for session ${sessionId} ` +
+                    `(pid=${existing.pid}, age=${age}ms); taking over.`,
+            )
+            await safeUnlink(lockPath)
+            continue
+        }
+    }
+
+    // Either the lock is valid+fresh, or the file is briefly unreadable/malformed
+    // (e.g. another process is mid-write). Wait and retry without taking over.
+    await sleep(RETRY_DELAY_MS)
+
+isProcessAlive (lib/state/lock.ts:96-108):
+
+    function isProcessAlive(pid: number): boolean {
+        try {
+            process.kill(pid, 0)
+            return true
+        } catch (err: any) {
+            if (err?.code === "ESRCH") {
+                return false
+            }
+            // EPERM (process exists but we lack permission) and any other error are treated
+            // as "alive" to avoid mistakenly taking over a live holder's lock.
+            return true
+        }
+    }
+
+Constants (lib/state/lock.ts:34-36):
+    const STALE_LOCK_MS = 30_000
+    const RETRY_DELAY_MS = 50
+    const MAX_ACQUIRE_ATTEMPTS = 100   // ~5 second total wait before LockTimeoutError
+
+--- Typecheck ---
+  $ npm run typecheck
+  > @tarquinen/opencode-dcp@3.1.11 typecheck
+  > tsc --noEmit
+  (0 errors)

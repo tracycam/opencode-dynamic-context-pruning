@@ -1,0 +1,15 @@
+lib/message-ids.ts additions
+
+export function formatBlockPlaceholder(blockId: number): string
+export function parseBlockPlaceholder(token: string): number | null
+export function extractBlockPlaceholders(text: string): number[]
+
+Sample outputs
+
+formatBlockPlaceholder(7) => "(b7)"
+parseBlockPlaceholder("(b7)") => 7
+parseBlockPlaceholder("(bN)") => null
+parseBlockPlaceholder("(b-1)") => null
+parseBlockPlaceholder("b7") => null
+parseBlockPlaceholder("(b0)") => 0
+extractBlockPlaceholders("foo (b3) bar (b7) (b3)") => [3, 7, 3]

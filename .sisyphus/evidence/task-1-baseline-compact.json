@@ -1,0 +1,34 @@
+{
+  "scenario": "compact target session in-memory",
+  "source": ".sisyphus/evidence/baseline/ses_1d3a77f50ffeaS1NcyP2XlA9lB.json",
+  "redacted": true,
+  "note": "This evidence intentionally omits raw session summaries, message IDs, tool IDs, paths, and local investigation content; it records only aggregate compaction assertions.",
+  "input": {
+    "blocksByIdSize": 66,
+    "activeBlockIds": [
+      66
+    ],
+    "deactivatedByUserCount": 0
+  },
+  "output": {
+    "blocksByIdSize": 1,
+    "keptBlockIds": [
+      66
+    ],
+    "activeBlockIds": [
+      66
+    ],
+    "byMessageIdSize": 270,
+    "block66CoverageCount": 270
+  },
+  "assertions": {
+    "reduced66To1": true,
+    "keptBlock66": true,
+    "onlyActiveBlock66": true,
+    "inputUnchanged": true,
+    "idempotent": true,
+    "persistenceRoundtrip": true,
+    "noInactiveNonUserBlocks": true,
+    "tokenCountPreservedForKeptCoverage": true
+  }
+}

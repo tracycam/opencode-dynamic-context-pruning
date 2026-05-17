@@ -1,0 +1,48 @@
+T8 — wrapCompressedSummary exact-substring dedup: verbatim replacement evidence
+================================================================================
+
+SCENARIO
+--------
+Block 3 was previously compressed with body:
+  "Auth system exploration: JWT tokens validated via middleware. Redis session store configured."
+
+Its stored summary (wrapBlockSummary output):
+  "[Compressed conversation section]\nAuth system exploration: JWT tokens validated via middleware. Redis session store configured.\n\n\n<dcp-message-id>b3</dcp-message-id>"
+
+The model then produced a new summary (modelSummary) that verbatim-includes that body:
+
+  BEFORE (modelSummary passed to wrapCompressedSummary):
+  -------------------------------------------------------
+  Summary of work done:
+
+  Auth system exploration: JWT tokens validated via middleware. Redis session store configured.
+
+  Additional context: database migrations applied.
+
+DEDUP ALGORITHM
+---------------
+1. extractBlockBody(block3.summary, 3) strips header + footer → body string
+2. consumedBodies sorted by body length descending (only one block here)
+3. working.indexOf(body) finds the verbatim occurrence
+4. working.replace(body, "(b3)") substitutes it — exact string, no regex
+5. refBlockIds = [3]
+
+  AFTER (storedSummary stored in block 5):
+  -----------------------------------------
+  [Compressed conversation section]
+  Summary of work done:
+
+  (b3)
+
+  Additional context: database migrations applied.
+
+  <dcp-message-id>b5</dcp-message-id>
+
+RESULT
+------
+  refBlockIds  : [3]
+  schemaVersion: 2
+  summaryTokens: 0  (placeholder; T12 sets real value via renderBlockForContext)
+
+The renderer (T5) will expand (b3) back to the full block 3 content when the
+stored summary is rendered for context injection, so no information is lost.

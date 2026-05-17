@@ -1,0 +1,20 @@
+{
+  "task": "T5",
+  "issue": "reloadLatestState did not refresh state.prune.messages.byMessageId from disk",
+  "before": {
+    "inMemory": {
+      "m042": {
+        "activeBlockIds": [99]
+      }
+    },
+    "disk": {
+      "m042": null
+    }
+  },
+  "after": {
+    "inMemory": {
+      "m042": null
+    },
+    "semantics": "last-write-wins from disk; reload replaces byMessageId wholesale"
+  }
+}
