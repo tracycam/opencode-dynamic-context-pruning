@@ -27,7 +27,10 @@ const legacyBaselinePath = join(
 )
 
 const { Logger } = await import("../lib/logger")
-const { createSessionState, loadSessionState, saveSessionState } = await import("../lib/state")
+const { createSessionState, getSessionFilePath, loadSessionState, saveSessionState } = await import(
+    "../lib/state"
+)
+const { acquireSessionLock } = await import("../lib/state/lock")
 
 function sessionFilePath(sessionId: string): string {
     return join(storageDir, `${sessionId}.json`)
@@ -229,6 +232,11 @@ test("loadSessionState deletes only the current session's stale .bak", async (t)
         await cleanupSession(sessionId)
         await cleanupSession(otherSessionId)
     }
+})
+
+test("session state and lock paths reject path traversal session IDs", async () => {
+    assert.throws(() => getSessionFilePath("../outside"), /Invalid DCP session ID/)
+    await assert.rejects(() => acquireSessionLock("../outside"), /Invalid DCP session ID/)
 })
 
 test("loadSessionState migrates a legacy prune snapshot inline", async (t) => {
