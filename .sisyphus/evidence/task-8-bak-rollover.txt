@@ -1,0 +1,10 @@
+✔ three saves roll .bak forward to the second save (28.747165ms)
+ℹ after saves V1 -> V2 -> V3, target=V3, bak=V2
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 247.27624

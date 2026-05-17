@@ -3,6 +3,61 @@ import { join } from "path"
 import { existsSync } from "fs"
 import { homedir } from "os"
 
+interface RateLimitState {
+    count: number
+    dropped: number
+    windowStart: number
+    timer?: NodeJS.Timeout
+    summaryQueued: boolean
+}
+
+const rateLimitState = new Map<string, RateLimitState>()
+let rateLimitLogger: Logger | undefined
+
+function getRateLimitLogger(): Logger {
+    if (!rateLimitLogger) {
+        rateLimitLogger = new Logger(true)
+    }
+    return rateLimitLogger
+}
+
+export function rateLimitedWarn(
+    key: string,
+    message: string,
+    opts?: { windowMs?: number; maxPerWindow?: number },
+): void {
+    const windowMs = opts?.windowMs ?? 60_000
+    const maxPerWindow = opts?.maxPerWindow ?? 5
+    const now = Date.now()
+    let state = rateLimitState.get(key)
+
+    if (!state || now - state.windowStart >= windowMs) {
+        if (state?.timer) clearTimeout(state.timer)
+        state = { count: 0, dropped: 0, windowStart: now, summaryQueued: false }
+        rateLimitState.set(key, state)
+    }
+
+    if (state.count < maxPerWindow) {
+        state.count++
+        void getRateLimitLogger().warn(message)
+        return
+    }
+
+    state.dropped++
+    if (state.summaryQueued) return
+
+    state.summaryQueued = true
+    const delay = Math.max(0, windowMs - (now - state.windowStart))
+    state.timer = setTimeout(() => {
+        const current = rateLimitState.get(key)
+        if (!current) return
+        rateLimitState.delete(key)
+        void getRateLimitLogger().warn(
+            `dcp.log.suppressed key=${key} dropped=${current.dropped} within=${windowMs}ms`,
+        )
+    }, delay)
+}
+
 export class Logger {
     private logDir: string
     public enabled: boolean

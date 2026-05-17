@@ -1,0 +1,7 @@
+T10 kill-switch migration evidence
+session=ses_t10_killswitch
+OPENCODE_DCP_GC=0
+snapshot_version_loaded=undefined
+snapshot_version_disk=undefined
+migrate_backups=0
+mtime_unchanged=true

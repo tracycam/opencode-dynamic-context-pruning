@@ -1,0 +1,6 @@
+T2+T7 legacy compatibility evidence
+
+- Legacy blocks with no new fields remain `refBlockIds === undefined` and `schemaVersion === undefined` after load.
+- Explicit v1 blocks load without `refBlockIds`.
+- Mixed persisted files are handled per-block, so v1 and v2 blocks can coexist safely.
+- Unknown block versions are downgraded to v1 behavior with a warning.

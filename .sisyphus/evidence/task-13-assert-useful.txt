@@ -1,0 +1,3 @@
+Summary-limits invariant: documented rendered-token semantics for v2 blocks in `lib/compress/summary-limits.ts`.
+Tests updated: stale absolute-cap assertions replaced with ratio-check assertion text in compression range/message tests.
+Diagnostics: clean on modified files.

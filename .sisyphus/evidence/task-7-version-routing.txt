@@ -1,0 +1,9 @@
+Documented evidence for per-block schemaVersion routing in `lib/state/utils.ts`.
+
+`loadPruneMessagesState` reads `block.schemaVersion` per block and routes v1/v2 independently:
+- `schemaVersion === 2` loads `refBlockIds` via `toIntegerArray(block.refBlockIds)`.
+- Any other known/unknown value falls back to v1 behavior (`refBlockIds` omitted) and warns for unknown versions.
+- v1 blocks remain valid without `refBlockIds`.
+
+Evidence command:
+`grep -n "schemaVersion" lib/state/utils.ts | head -20`

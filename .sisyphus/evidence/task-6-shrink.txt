@@ -1,0 +1,8 @@
+baseline_file_bytes=869676
+serialized_messages_pretty_bytes=82351
+serialized_messages_compact_bytes=58531
+saved_file_pretty_bytes=124829
+serialized_blocks=1
+snapshot_version=1
+passes_size_target=true
+passes_block_target=true

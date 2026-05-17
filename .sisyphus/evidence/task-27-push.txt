@@ -1,0 +1,15 @@
+85c6701 test(compress): snowball regression, concurrency, DAG/renderer, tokens, legacy compat
+9b03418 feat(compress): transactional locking, rendered token accounting, prune uses renderer
+2b665e9 feat(compress): exact-substring dedup and compact-marker prompts to prevent snowball
+1324202 feat(state): extend block schema with refBlockIds and structural reference renderer
+ddc18bb test(compress): cover ignored user-message boundary resolution
+c498f1b fix(compress): resolve ignored user-message refs in boundary lookup
+d01a713 test(reasoning-strip): cover reasoning signature preservation
+683c60b fix(reasoning-strip): exclude reasoning parts from metadata stripping
+cba5c8c test(dcp): cover compaction-resilient state recovery
+70c83fc fix(state): preserve DCP state across native compaction
+0c502a3 Merge branch 'master' into fix/compress-summary-limits
+3d298fe feat(compress): atomic batch reservation prevents partial state on failure
+f737d0a fix(summary-limits): subtract consumed block messages from selection estimate
+c0aef5e fix(prune): gate filediff snapshot stripping on tools.has(callID)
+6bb8c68 wip: enforce compression summary size limits + prune file snapshot metadata

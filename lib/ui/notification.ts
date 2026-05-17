@@ -193,7 +193,7 @@ export async function sendCompressNotification(
     const summary = buildCompressionSummary(entries, state)
     const summaryTokens = entries.reduce((total, entry) => total + entry.summaryTokens, 0)
     const summaryTokensStr = formatTokenCount(summaryTokens)
-    const compressedTokens = entries.reduce((total, entry) => {
+    const removedTokens = entries.reduce((total, entry) => {
         const compressionBlock = state.prune.messages.blocksById.get(entry.blockId)
         if (!compressionBlock) {
             logger.error("Compression block missing for notification", {
@@ -203,7 +203,11 @@ export async function sendCompressNotification(
             return total
         }
 
-        return total + compressionBlock.compressedTokens
+        const blockRemoved =
+            typeof compressionBlock.summarySavingsTokens === "number"
+                ? Math.max(0, compressionBlock.summarySavingsTokens)
+                : compressionBlock.compressedTokens
+        return total + blockRemoved
     }, 0)
 
     const newlyCompressedMessageIds: string[] = []
@@ -251,6 +255,7 @@ export async function sendCompressNotification(
         message = notificationHeader
 
         const activePrunedMessages = new Map<string, number>()
+        // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, activeBlockIds (PC-tokenCount)
         for (const [messageId, entry] of state.prune.messages.byMessageId) {
             if (entry.activeBlockIds.length > 0) {
                 activePrunedMessages.set(messageId, entry.tokenCount)
@@ -263,13 +268,26 @@ export async function sendCompressNotification(
             50,
         )
         message += `\n\n${progressBar}`
-        message += `\n▣ ${compressionLabel} ${formatCompressionMetrics(compressedTokens, summaryTokens)}`
+        message += `\n▣ ${compressionLabel} ${formatCompressionMetrics(removedTokens, summaryTokens)}`
         message += `\n→ Topic: ${topic}`
-        message += `\n→ Items: ${newlyCompressedMessageIds.length} messages`
-        if (newlyCompressedToolIds.length > 0) {
-            message += ` and ${newlyCompressedToolIds.length} tools compressed`
+        let rollupBlockCount = 0
+        for (const entry of entries) {
+            const block = state.prune.messages.blocksById.get(entry.blockId)
+            if (block && typeof block.summarySavingsTokens === "number") {
+                rollupBlockCount += block.consumedBlockIds.length
+            }
+        }
+        const isRollupBatch = rollupBlockCount > 0 && newlyCompressedMessageIds.length === 0
+
+        if (isRollupBatch) {
+            message += `\n→ Items: ${rollupBlockCount} blocks rolled up`
         } else {
-            message += ` compressed`
+            message += `\n→ Items: ${newlyCompressedMessageIds.length} messages`
+            if (newlyCompressedToolIds.length > 0) {
+                message += ` and ${newlyCompressedToolIds.length} tools compressed`
+            } else {
+                message += ` compressed`
+            }
         }
         if (config.compress.showCompression) {
             message += `\n→ Compression (~${summaryTokensStr}): ${summary}`

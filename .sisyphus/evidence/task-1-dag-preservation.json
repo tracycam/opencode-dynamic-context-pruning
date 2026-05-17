@@ -1,0 +1,47 @@
+{
+  "scenario": "structural DAG refs preserve inactive children; consumedBlockIds do not",
+  "withRefs": {
+    "keptBlockIds": [
+      1,
+      2,
+      3
+    ],
+    "activeBlockIds": [
+      3
+    ],
+    "droppedConsumedOnlyBlock4": true,
+    "tokenCountPreservedForM1": 11,
+    "m3ActiveBlockIds": [
+      3
+    ],
+    "nonZeroDeadEntryKept": true,
+    "zeroDeadEntryDropped": true
+  },
+  "withoutRefs": {
+    "keptBlockIds": [
+      3
+    ],
+    "activeBlockIds": [
+      3
+    ]
+  },
+  "multiRootIdempotencyRegression": {
+    "activeBlockIdsAfterFirstCompact": [
+      1,
+      2
+    ],
+    "activeBlockIdsAfterSecondCompact": [
+      1,
+      2
+    ],
+    "idempotent": true
+  },
+  "assertions": {
+    "inactiveChildrenPreservedByRefBlockIds": true,
+    "consumedBlockIdsNotTraversed": true,
+    "severedRefsDropChildren": true,
+    "activeBlockDerived": true,
+    "dropPredicateIgnoresSummarySavingsTokensAndKeepsNonZeroTokenEntry": true,
+    "multiRootActiveBlockOrderIdempotent": true
+  }
+}

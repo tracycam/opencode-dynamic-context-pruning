@@ -6,6 +6,10 @@ import { formatMessageIdTag } from "../../message-ids"
 import type { CompressionPriorityMap } from "../priority"
 import { compressPermission } from "../../compress-permission"
 import {
+    computeUntrackedRanges,
+    LARGE_UNTRACKED_TOKEN_THRESHOLD,
+} from "../../state/coverage"
+import {
     getLastUserMessage,
     isIgnoredUserMessage,
     isProtectedUserMessage,
@@ -50,11 +54,16 @@ export const injectCompressNudges = (
     const lastAssistantMessage = messages.findLast((message) => message.info.role === "assistant")
 
     if (lastAssistantMessage && messageHasCompress(lastAssistantMessage)) {
-        state.nudges.contextLimitAnchors.clear()
-        state.nudges.turnNudgeAnchors.clear()
-        state.nudges.iterationNudgeAnchors.clear()
+        const coverage = computeUntrackedRanges(state, messages)
+        if (coverage.totalUntrackedTokens <= LARGE_UNTRACKED_TOKEN_THRESHOLD) {
+            state.nudges.contextLimitAnchors.clear()
+            state.nudges.turnNudgeAnchors.clear()
+            state.nudges.iterationNudgeAnchors.clear()
+            void saveSessionState(state, logger)
+            return
+        }
+
         void saveSessionState(state, logger)
-        return
     }
 
     const { providerId, modelId } = getModelInfo(messages)

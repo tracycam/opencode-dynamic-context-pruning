@@ -1,0 +1,21 @@
+{
+  "scenario": "Contract γ transactional draft commit",
+  "testFile": "tests/transactional-commit.test.ts",
+  "failureCase": {
+    "name": "transaction failure leaves live compression state deep-equal",
+    "setup": "Seed live block b1, run a draft compression that consumes b1, then force a validation error before commit.",
+    "assertion": "snapshotState(after) deepStrictEqual snapshotState(before)",
+    "guards": [
+      "pre-existing CompressionBlock clone-on-write",
+      "pre-existing byMessageId entry clone-on-write",
+      "reserved block/run IDs stay on discarded draft",
+      "stats stay on discarded draft"
+    ],
+    "passed": true
+  },
+  "successCase": {
+    "name": "transaction success commits the compacted draft state",
+    "assertion": "snapshotState(live) deepStrictEqual snapshotState(draft)",
+    "passed": true
+  }
+}

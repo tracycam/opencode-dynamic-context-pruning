@@ -1,0 +1,94 @@
+Task: T26 production smoke check
+Active slot: dcp-a
+Slot SHA: unavailable (unpacked deployment; no git metadata in /home/rate/.opencode/slots/dcp-a)
+New deploy time: 2026-05-16 03:26:45.375445376 +0800
+Symlink target: /home/rate/.opencode/slots/dcp-a
+
+## Command 1: File sizes
+$ du -sh ~/.local/share/opencode/storage/plugin/dcp/*.json | sort -h | tail -10
+1.1M	/home/rate/.local/share/opencode/storage/plugin/dcp/ses_231833428ffezrYGCadjUYeYNI.json
+1.1M	/home/rate/.local/share/opencode/storage/plugin/dcp/ses_25f19eedeffeCgvcrmOGIwXydN.json
+1.2M	/home/rate/.local/share/opencode/storage/plugin/dcp/ses_26eef1565ffeZeNz5vaQvRy7Ks.json
+1.5M	/home/rate/.local/share/opencode/storage/plugin/dcp/ses_1df2fb99affeT6jBg2U9JP0iB1.json
+1.6M	/home/rate/.local/share/opencode/storage/plugin/dcp/ses_1e425c497ffejv8To3I0By2Ipa.json
+1.6M	/home/rate/.local/share/opencode/storage/plugin/dcp/ses_26dd9b8c4ffezsy1VzcHX4m73J.json
+2.7M	/home/rate/.local/share/opencode/storage/plugin/dcp/ses_25dc1394dffert4CGfetL0mH0W.json
+4.1M	/home/rate/.local/share/opencode/storage/plugin/dcp/ses_27fc67251ffegpbeeqcDJxBpSW.json
+4.6M	/home/rate/.local/share/opencode/storage/plugin/dcp/ses_278f5daeeffe1arOgGWbrMDicT.json
+13M	/home/rate/.local/share/opencode/storage/plugin/dcp/ses_2911c646bffe7sgcFG8C8tkW06.json
+
+## Command 2: Schema version distribution across all sessions
+$ jq -r '[.prune.messages.blocksById | to_entries[] | .value.schemaVersion // 1] | group_by(.) | map({version: .[0], count: length})' ~/.local/share/opencode/storage/plugin/dcp/*.json 2>/dev/null | head -50
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[
+  {
+    "version": 1,
+    "count": 1
+  }
+]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[
+  {
+    "version": 1,
+    "count": 1
+  }
+]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[
+  {
+    "version": 1,
+
+## Command 3: v2 block sizes (if any)
+$ for f in ~/.local/share/opencode/storage/plugin/dcp/*.json; do jq -r --arg f "$f" '.prune.messages.blocksById | to_entries[] | select(.value.schemaVersion == 2) | [$f, .key, (.value.summary|length|tostring)] | @tsv' "$f" 2>/dev/null; done | sort -k3 -n | tail -20
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778871261225.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778871614243.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778871658647.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778871978219.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778872230987.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778872310334.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778872600240.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778872610591.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778872745707.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778872754375.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778872847700.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778872856844.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778872869419.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778872889222.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778872915213.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778872922398.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778873084103.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778873100327.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778873109204.json	2	800175
+/home/rate/.local/share/opencode/storage/plugin/dcp/ses_message_compress_limit_fail_1778873215770.json	2	800175

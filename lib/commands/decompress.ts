@@ -85,12 +85,41 @@ function findActiveAncestorBlockId(
 
 function snapshotActiveMessages(messagesState: PruneMessagesState): Map<string, number> {
     const activeMessages = new Map<string, number>()
+    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, activeBlockIds (PC-tokenCount)
     for (const [messageId, entry] of messagesState.byMessageId) {
         if (entry.activeBlockIds.length > 0) {
             activeMessages.set(messageId, entry.tokenCount)
         }
     }
     return activeMessages
+}
+
+const RAW_MESSAGE_RESTORE_NOTICE =
+    "Messages covered by this block now render as raw OpenCode messages. If raw messages were compacted by core, some content may be unavailable."
+
+function deactivateCompressionBlock(
+    messagesState: PruneMessagesState,
+    block: CompressionBlock,
+    deactivatedAt: number,
+): void {
+    block.active = false
+    block.deactivatedByUser = true
+    block.deactivatedAt = deactivatedAt
+    block.deactivatedByBlockId = undefined
+
+    messagesState.activeBlockIds.delete(block.blockId)
+    if (messagesState.activeByAnchorMessageId.get(block.anchorMessageId) === block.blockId) {
+        messagesState.activeByAnchorMessageId.delete(block.anchorMessageId)
+    }
+
+    for (const messageId of block.effectiveMessageIds) {
+        const entry = messagesState.byMessageId.get(messageId)
+        if (!entry) {
+            continue
+        }
+
+        entry.activeBlockIds = entry.activeBlockIds.filter((blockId) => blockId !== block.blockId)
+    }
 }
 
 function formatDecompressMessage(
@@ -117,6 +146,8 @@ function formatDecompressMessage(
     } else {
         lines.push("No messages were restored.")
     }
+
+    lines.push(RAW_MESSAGE_RESTORE_NOTICE)
 
     return lines.join("\n")
 }
@@ -226,17 +257,11 @@ export async function handleDecompressCommand(ctx: DecompressCommandContext): Pr
     }
 
     const activeMessagesBefore = snapshotActiveMessages(messagesState)
-    const activeBlockIdsBefore = new Set(messagesState.activeBlockIds)
     const deactivatedAt = Date.now()
 
     for (const block of target.blocks) {
-        block.active = false
-        block.deactivatedByUser = true
-        block.deactivatedAt = deactivatedAt
-        block.deactivatedByBlockId = undefined
+        deactivateCompressionBlock(messagesState, block, deactivatedAt)
     }
-
-    syncCompressionBlocks(state, logger, messages, { authoritative: true })
 
     let restoredMessageCount = 0
     let restoredTokens = 0
@@ -251,9 +276,7 @@ export async function handleDecompressCommand(ctx: DecompressCommandContext): Pr
 
     state.stats.totalPruneTokens = Math.max(0, state.stats.totalPruneTokens - restoredTokens)
 
-    const reactivatedBlockIds = Array.from(messagesState.activeBlockIds)
-        .filter((blockId) => !activeBlockIdsBefore.has(blockId))
-        .sort((a, b) => a - b)
+    const reactivatedBlockIds: number[] = []
 
     await saveSessionState(state, logger)
 

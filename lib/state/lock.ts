@@ -22,16 +22,7 @@
  */
 
 import { mkdir, open, readFile, unlink } from "node:fs/promises"
-import { homedir } from "node:os"
-import { join } from "node:path"
-
-const STORAGE_DIR = join(
-    process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"),
-    "opencode",
-    "storage",
-    "plugin",
-    "dcp",
-)
+import { getSessionLockPath, STORAGE_DIR } from "./session-path"
 
 const STALE_LOCK_MS = 30_000
 const RETRY_DELAY_MS = 50
@@ -55,7 +46,7 @@ interface LockFileContent {
 }
 
 function getLockPath(sessionId: string): string {
-    return join(STORAGE_DIR, `${sessionId}.json.lock`)
+    return getSessionLockPath(sessionId)
 }
 
 function sleep(ms: number): Promise<void> {

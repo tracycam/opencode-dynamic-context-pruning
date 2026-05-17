@@ -1,0 +1,18 @@
+Task: T4 DAG validation
+
+Created:
+- lib/compress/dag.ts
+
+Exports:
+- DAGValidationError
+- validateBlockRefs(newBlockId, refBlockIds, blocksById)
+
+Behavior:
+- self-ref throws DAGValidationError
+- forward-ref throws DAGValidationError
+- missing refs warn and continue
+- valid refs pass silently
+
+Notes:
+- No depth-based cycle detection implemented
+- No tests created per instruction

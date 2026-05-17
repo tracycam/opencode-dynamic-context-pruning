@@ -4,12 +4,14 @@ import { renderBlockForContext, type BlockLike } from "./renderer"
 import { MESSAGE_FORMAT_EXTENSION } from "../prompts/extensions/tool"
 import { formatIssues, formatResult, resolveMessages, validateArgs } from "./message-utils"
 import { withSessionLock } from "../state/lock"
+import type { CompressionBlock } from "../state"
 import {
     RebaseConflict,
     persistCompressionState,
     prepareSession,
     rebasePlannedCompression,
     reloadLatestState,
+    runCompressionStateTransaction,
     sendCompressionNotification,
     type NotificationEntry,
 } from "./pipeline"
@@ -119,7 +121,6 @@ export function createCompressMessageTool(ctx: ToolContext): ReturnType<typeof t
                         await reloadLatestState(ctx.state, toolCtx.sessionID, ctx.logger)
                         rebasePlannedCompression(plans, ctx.state)
 
-                        const notifications: NotificationEntry[] = []
                         const blockIds = previewBlockIds(ctx.state, preparedPlans.length)
                         const validatedPlans = preparedPlans.map(
                             ({ plan, summaryWithTools }, index) => {
@@ -172,45 +173,75 @@ export function createCompressMessageTool(ctx: ToolContext): ReturnType<typeof t
                             },
                         )
 
-                        reserveBlockIds(ctx.state, validatedPlans.length)
-                        const runId = allocateRunId(ctx.state)
-
-                        for (const validatedPlan of validatedPlans) {
-                            const { plan, summaryWithTools, blockId, storedSummary, summaryTokens } =
-                                validatedPlan
-
-                            applyCompressionState(
-                                ctx.state,
-                                {
-                                    topic: plan.entry.topic,
-                                    batchTopic: input.topic,
-                                    startId: plan.entry.messageId,
-                                    endId: plan.entry.messageId,
-                                    mode: "message",
-                                    runId,
-                                    compressMessageId: toolCtx.messageID,
-                                    compressCallId: callId,
-                                    summaryTokens,
-                                    refBlockIds: validatedPlan.refBlockIds,
-                                },
-                                plan.selection,
-                                plan.anchorMessageId,
-                                blockId,
-                                storedSummary,
-                                [],
-                            )
-
-                            notifications.push({
-                                blockId,
-                                runId,
-                                summary: summaryWithTools,
-                                summaryTokens,
-                            })
+                        const budgetDraftBlocks: CompressionBlock[] = []
+                        const budgetOptions = {
+                            draftBlocks: budgetDraftBlocks,
                         }
 
-                        await persistCompressionState(ctx.state, toolCtx.sessionID, ctx.logger)
+                        const result = runCompressionStateTransaction(
+                            ctx.state,
+                            ctx.logger,
+                            (draftState) => {
+                                reserveBlockIds(draftState, validatedPlans.length)
+                                const runId = allocateRunId(draftState)
+                                const notifications: NotificationEntry[] = []
 
-                        return { notifications }
+                                for (const validatedPlan of validatedPlans) {
+                                    const {
+                                        plan,
+                                        summaryWithTools,
+                                        blockId,
+                                        storedSummary,
+                                        summaryTokens,
+                                    } = validatedPlan
+
+                                    applyCompressionState(
+                                        draftState,
+                                        {
+                                            topic: plan.entry.topic,
+                                            batchTopic: input.topic,
+                                            startId: plan.entry.messageId,
+                                            endId: plan.entry.messageId,
+                                            mode: "message",
+                                            runId,
+                                            compressMessageId: toolCtx.messageID,
+                                            compressCallId: callId,
+                                            summaryTokens,
+                                            refBlockIds: validatedPlan.refBlockIds,
+                                        },
+                                        plan.selection,
+                                        plan.anchorMessageId,
+                                        blockId,
+                                        storedSummary,
+                                        [],
+                                    )
+
+                                    const draftBlock = draftState.prune.messages.blocksById.get(blockId)
+                                    if (draftBlock) {
+                                        budgetDraftBlocks.push(draftBlock)
+                                    }
+
+                                    notifications.push({
+                                        blockId,
+                                        runId,
+                                        summary: summaryWithTools,
+                                        summaryTokens,
+                                    })
+                                }
+
+                                return { notifications }
+                            },
+                            budgetOptions,
+                        )
+
+                        await persistCompressionState(
+                            ctx.state,
+                            toolCtx.sessionID,
+                            ctx.logger,
+                            budgetOptions,
+                        )
+
+                        return result
                     })
 
                     await sendCompressionNotification(

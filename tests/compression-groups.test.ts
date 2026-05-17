@@ -358,6 +358,41 @@ test("decompress groups batched message compressions by tool call", async () => 
     assert.ok(blocks.every((block) => block.active))
 })
 
+test("recompress reports compacted blocks when inactive references were GC'd", async () => {
+    const sessionID = `ses_recompress_compacted_${Date.now()}`
+    const rawMessages = buildMessages(sessionID)
+    const state = createSessionState()
+    const logger = new Logger(false)
+    const ignoredMessages: string[] = []
+    const client = {
+        session: {
+            prompt: async ({ body }: { body: { parts: Array<{ text: string }> } }) => {
+                ignoredMessages.push(body.parts[0]?.text || "")
+            },
+        },
+    }
+
+    state.prune.messages.byMessageId.set("msg-assistant-1", {
+        tokenCount: 42,
+        allBlockIds: [99],
+        activeBlockIds: [],
+    })
+
+    await handleRecompressCommand({
+        client,
+        state,
+        logger,
+        sessionId: sessionID,
+        messages: rawMessages,
+        args: [],
+    })
+
+    assert.equal(
+        ignoredMessages.pop(),
+        "Usage: /dcp recompress <n>\n\nNo recompressible blocks found. Previous compressions have been compacted. Use /dcp compress to create a new compression.",
+    )
+})
+
 test("decompress keeps batched ranges individually restorable", async () => {
     const sessionID = `ses_range_individual_decompress_${Date.now()}`
     const rawMessages = buildMessages(sessionID)

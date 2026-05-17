@@ -7,12 +7,14 @@ import type {
 import { renderBlockForContext, type BlockLike } from "./renderer"
 import { RANGE_FORMAT_EXTENSION } from "../prompts/extensions/tool"
 import { withSessionLock } from "../state/lock"
+import type { CompressionBlock } from "../state"
 import {
     RebaseConflict,
     persistCompressionState,
     prepareSession,
     rebasePlannedCompression,
     reloadLatestState,
+    runCompressionStateTransaction,
     sendCompressionNotification,
     type NotificationEntry,
 } from "./pipeline"
@@ -104,7 +106,6 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                         rebasePlannedCompression(resolvedPlans, ctx.state)
 
                         const blockIds = previewBlockIds(ctx.state, resolvedPlans.length)
-                        const notifications: NotificationEntry[] = []
                         const preparedPlans: Array<{
                             source: "range"
                             entry: CompressRangeBoundaryEntry
@@ -120,8 +121,6 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                             finalSummary: string
                             consumedBlockIds: number[]
                         }> = []
-                        let totalCompressedMessages = 0
-
                         for (const [index, plan] of resolvedPlans.entries()) {
                             if (plan.source === "block-rollup") {
                                 preparedPlans.push({
@@ -262,50 +261,104 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                             }
                         })
 
-                        reserveBlockIds(ctx.state, validatedPlans.length)
-                        const runId = allocateRunId(ctx.state)
-
-                        for (const preparedPlan of validatedPlans) {
-                            const applied = applyCompressionState(
-                                ctx.state,
-                                {
-                                    topic: input.topic,
-                                    batchTopic: input.topic,
-                                    startId:
-                                        preparedPlan.source === "block-rollup"
-                                            ? `b${preparedPlan.entry.blockIds[0]}`
-                                            : preparedPlan.entry.startId,
-                                    endId:
-                                        preparedPlan.source === "block-rollup"
-                                            ? `b${preparedPlan.entry.blockIds[preparedPlan.entry.blockIds.length - 1]}`
-                                            : preparedPlan.entry.endId,
-                                    mode: "range",
-                                    runId,
-                                    compressMessageId: toolCtx.messageID,
-                                    compressCallId: callId,
-                                    summaryTokens: preparedPlan.summaryTokens,
-                                    refBlockIds: preparedPlan.refBlockIds,
-                                },
-                                preparedPlan.selection,
-                                preparedPlan.anchorMessageId,
-                                preparedPlan.blockId,
-                                preparedPlan.storedSummary,
-                                preparedPlan.consumedBlockIds,
-                            )
-
-                            totalCompressedMessages += applied.messageIds.length
-
-                            notifications.push({
-                                blockId: preparedPlan.blockId,
-                                runId,
-                                summary: preparedPlan.finalSummary,
-                                summaryTokens: preparedPlan.summaryTokens,
-                            })
+                        const budgetDraftBlocks: CompressionBlock[] = []
+                        const consumedBlocksByDraftBlockId = new Map<
+                            number,
+                            Map<number, CompressionBlock>
+                        >()
+                        const budgetOptions = {
+                            draftBlocks: budgetDraftBlocks,
+                            consumedBlocksByDraftBlockId,
                         }
 
-                        await persistCompressionState(ctx.state, toolCtx.sessionID, ctx.logger)
+                        const result = runCompressionStateTransaction(
+                            ctx.state,
+                            ctx.logger,
+                            (draftState) => {
+                                reserveBlockIds(draftState, validatedPlans.length)
+                                const runId = allocateRunId(draftState)
+                                const notifications: NotificationEntry[] = []
+                                let totalCompressedMessages = 0
+                                let totalRolledUpBlocks = 0
 
-                        return { notifications, totalCompressedMessages }
+                                for (const preparedPlan of validatedPlans) {
+                                    const consumedBlocksForBudget = new Map<number, CompressionBlock>()
+                                    for (const consumedBlockId of preparedPlan.consumedBlockIds) {
+                                        const consumedBlock = draftState.prune.messages.blocksById.get(
+                                            consumedBlockId,
+                                        )
+                                        if (consumedBlock) {
+                                            consumedBlocksForBudget.set(consumedBlockId, {
+                                                ...consumedBlock,
+                                            })
+                                        }
+                                    }
+
+                                    const applied = applyCompressionState(
+                                        draftState,
+                                        {
+                                            topic: input.topic,
+                                            batchTopic: input.topic,
+                                            startId:
+                                                preparedPlan.source === "block-rollup"
+                                                    ? `b${preparedPlan.entry.blockIds[0]}`
+                                                    : preparedPlan.entry.startId,
+                                            endId:
+                                                preparedPlan.source === "block-rollup"
+                                                    ? `b${preparedPlan.entry.blockIds[preparedPlan.entry.blockIds.length - 1]}`
+                                                    : preparedPlan.entry.endId,
+                                            mode: "range",
+                                            runId,
+                                            compressMessageId: toolCtx.messageID,
+                                            compressCallId: callId,
+                                            summaryTokens: preparedPlan.summaryTokens,
+                                            refBlockIds: preparedPlan.refBlockIds,
+                                        },
+                                        preparedPlan.selection,
+                                        preparedPlan.anchorMessageId,
+                                        preparedPlan.blockId,
+                                        preparedPlan.storedSummary,
+                                        preparedPlan.consumedBlockIds,
+                                    )
+
+                                    const draftBlock = draftState.prune.messages.blocksById.get(
+                                        preparedPlan.blockId,
+                                    )
+                                    if (draftBlock) {
+                                        budgetDraftBlocks.push(draftBlock)
+                                        consumedBlocksByDraftBlockId.set(
+                                            preparedPlan.blockId,
+                                            consumedBlocksForBudget,
+                                        )
+                                    }
+
+                                    if (preparedPlan.source === "block-rollup") {
+                                        totalRolledUpBlocks += preparedPlan.consumedBlockIds.length
+                                    } else {
+                                        totalCompressedMessages += applied.messageIds.length
+                                    }
+
+                                    notifications.push({
+                                        blockId: preparedPlan.blockId,
+                                        runId,
+                                        summary: preparedPlan.finalSummary,
+                                        summaryTokens: preparedPlan.summaryTokens,
+                                    })
+                                }
+
+                                return { notifications, totalCompressedMessages, totalRolledUpBlocks }
+                            },
+                            budgetOptions,
+                        )
+
+                        await persistCompressionState(
+                            ctx.state,
+                            toolCtx.sessionID,
+                            ctx.logger,
+                            budgetOptions,
+                        )
+
+                        return result
                     })
 
                     await sendCompressionNotification(
@@ -316,6 +369,12 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                         input.topic,
                     )
 
+                    if (result.totalRolledUpBlocks > 0 && result.totalCompressedMessages === 0) {
+                        return `Rolled up ${result.totalRolledUpBlocks} blocks into ${COMPRESSED_BLOCK_HEADER}.`
+                    }
+                    if (result.totalRolledUpBlocks > 0) {
+                        return `Compressed ${result.totalCompressedMessages} messages and rolled up ${result.totalRolledUpBlocks} blocks into ${COMPRESSED_BLOCK_HEADER}.`
+                    }
                     return `Compressed ${result.totalCompressedMessages} messages into ${COMPRESSED_BLOCK_HEADER}.`
                 } catch (error) {
                     if (error instanceof RebaseConflict && attempt < MAX_REBASE_ATTEMPTS) {

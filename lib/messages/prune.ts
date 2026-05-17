@@ -200,6 +200,7 @@ const filterCompressedRanges = (
     config: PluginConfig,
     messages: WithParts[],
 ): void => {
+    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: activeBlockIds (PC-activeBlockIds-derived)
     if (
         state.prune.messages.byMessageId.size === 0 &&
         state.prune.messages.activeByAnchorMessageId.size === 0

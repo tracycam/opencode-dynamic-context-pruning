@@ -1,0 +1,6 @@
+original_messages_pretty_bytes=789202
+killswitch_messages_pretty_bytes=789202
+original_blocks=66
+killswitch_blocks=66
+opencode_dcp_gc=0
+unchanged=true

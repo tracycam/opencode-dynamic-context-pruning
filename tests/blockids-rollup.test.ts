@@ -13,7 +13,11 @@ import type { CompressRangeToolArgs, ToolContext } from "../lib/compress/types"
 import { Logger } from "../lib/logger"
 import { buildCompressedBlockGuidance, ACTIVE_BLOCK_ROLLUP_NUDGE_THRESHOLD } from "../lib/prompts/extensions/nudge"
 import { createSessionState, type CompressionBlock, type SessionState, type WithParts } from "../lib/state"
-import { getActiveSummaryTokenUsage } from "../lib/state/utils"
+import {
+    getActiveSummaryTokenUsage,
+    loadPruneMessagesState,
+    serializePruneMessagesState,
+} from "../lib/state/utils"
 
 const testDataHome = join(tmpdir(), `opencode-dcp-rollup-tests-${process.pid}`)
 const testConfigHome = join(tmpdir(), `opencode-dcp-rollup-config-tests-${process.pid}`)
@@ -298,7 +302,7 @@ test("state rollup deactivates consumed blocks and reduces active summary tokens
         { sessionID, messageID: "msg-compress-rollup", metadata: () => {}, ask: async () => {} },
     )
 
-    assert.equal(result, "Compressed 3 messages into [Compressed conversation section].")
+    assert.equal(result, "Rolled up 3 blocks into [Compressed conversation section].")
     const rollup = state.prune.messages.blocksById.get(4)
     assert.ok(rollup)
     assert.equal(rollup.active, true)
@@ -368,4 +372,70 @@ test("summary limit uses consumed block summaryTokens for blockIds rollup", asyn
             ),
         /Compression summary is not smaller than the selected content/,
     )
+})
+
+test("rollup updates summarySavingsTokens and totalPruneTokens by net deactivated tokens", async () => {
+    const sessionID = `ses_rollup_savings_${Date.now()}`
+    const messages = buildMessages(sessionID, 3)
+    const state = createSessionState()
+    state.sessionId = sessionID
+    seedActiveBlocks(state, messages, 3, 6_000)
+    const execute = createRollupTool(state, messages)
+
+    await execute(
+        {
+            topic: "Savings accounting",
+            content: [{ blockIds: [1, 2, 3], summary: "merged settled topics" }],
+        },
+        { sessionID, messageID: "msg-compress-savings", metadata: () => {}, ask: async () => {} },
+    )
+
+    const rollup = state.prune.messages.blocksById.get(4)
+    assert.ok(rollup)
+    assert.equal(rollup.compressedTokens, 0)
+    assert.equal(rollup.summarySavingsTokens, 6_000 * 3 - rollup.summaryTokens)
+    assert.ok(rollup.summarySavingsTokens > 0)
+    assert.equal(state.stats.totalPruneTokens, rollup.summarySavingsTokens)
+})
+
+test("range compression leaves summarySavingsTokens undefined", async () => {
+    const sessionID = `ses_range_savings_${Date.now()}`
+    const messages = buildMessages(sessionID, 3)
+    const state = createSessionState()
+    state.sessionId = sessionID
+    const execute = createRollupTool(state, messages)
+
+    await execute(
+        {
+            topic: "Range savings",
+            content: [{ startId: "m0001", endId: "m0003", summary: "short range summary" }],
+        },
+        { sessionID, messageID: "msg-compress-range", metadata: () => {}, ask: async () => {} },
+    )
+
+    const block = state.prune.messages.blocksById.get(1)
+    assert.ok(block)
+    assert.equal(block.summarySavingsTokens, undefined)
+    assert.equal(state.stats.totalPruneTokens, block.compressedTokens)
+})
+
+test("summarySavingsTokens survives prune message state round trip", () => {
+    const state = createSessionState()
+    const blockWithSavings = {
+        ...createBlock(1, "msg-1"),
+        summarySavingsTokens: 64_033,
+        schemaVersion: 2,
+    }
+    const legacyBlock = createBlock(2, "msg-2")
+
+    state.prune.messages.blocksById.set(1, blockWithSavings)
+    state.prune.messages.blocksById.set(2, legacyBlock)
+    state.prune.messages.activeBlockIds.add(1)
+    state.prune.messages.activeBlockIds.add(2)
+
+    const serialized = serializePruneMessagesState(state.prune.messages)
+    const reloaded = loadPruneMessagesState(JSON.parse(JSON.stringify(serialized)))
+
+    assert.equal(reloaded.blocksById.get(1)?.summarySavingsTokens, 64_033)
+    assert.equal(reloaded.blocksById.get(2)?.summarySavingsTokens, undefined)
 })

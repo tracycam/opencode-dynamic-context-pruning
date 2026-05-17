@@ -1,0 +1,6 @@
+slot=a
+active_before=b
+build=success
+sha256=af02171140f8a748b1e3c20ec6432a626715ef370a6b06d6f09601d8b6c21a25
+symbol_count=5
+active_sha256=4391409b91b49a1a8abd8a7d6da5f08cd1cd2f07630ebd3c3b1181f294a93a31

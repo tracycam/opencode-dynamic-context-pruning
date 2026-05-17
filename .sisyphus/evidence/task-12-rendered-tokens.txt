@@ -1,0 +1,128 @@
+T12 — Rendered Token Counting for v2 Compression Blocks
+========================================================
+
+OBJECTIVE
+---------
+Fix token accounting so `summaryTokens` reflects the RENDERED expansion of a
+v2 block (with (bN) refs inlined) instead of the COMPACT stored size. Two
+paths required:
+  - Create path: range.ts + message.ts call renderBlockForContext over a
+    draft Map after wrapCompressedSummary, before assertUsefulCompressedSummary.
+  - Load path: lib/state/utils.ts recomputes summaryTokens for v2 blocks when
+    rehydrating from disk; v1 blocks keep their stored value (legacy compat).
+
+PHASE 0 CONTRACTS HONORED
+-------------------------
+A. Draft Map pattern: the new block is NEVER inserted into
+   `state.prune.messages.blocksById` before validation. A fresh Map is built
+   from the live blocksById, the draft block is added to that copy, and the
+   renderer reads only from the draft Map. Commit happens later via
+   reserveBlockIds + applyCompressionState only after assertUseful passes.
+B. Both range.ts AND message.ts create paths updated with identical pattern.
+E. wrapCompressedSummary (T8) returns `{ storedSummary, refBlockIds, draftBlock }`
+   where draftBlock.summaryTokens = 0 — T12 fills it in.
+
+CREATE PATH (lib/compress/range.ts:155-215)
+-------------------------------------------
+- Builds `consumedBlocks: Array<{id, summary, schemaVersion?}>` from
+  `searchContext.summaryByBlockId` for each `preparedPlan.consumedBlockIds`.
+- Calls `wrapCompressedSummary({ blockId, modelSummary, consumedBlocks,
+  blocksById: searchContext.summaryByBlockId, mode: 'range' })`.
+- Destructures `{ storedSummary }`, takes `wrapResult.draftBlock` typed as
+  `BlockLike & { summaryTokens: number }`.
+- Creates `draftBlocksById = new Map<number, BlockLike>(ctx.state.prune.messages.blocksById)`.
+- `draftBlocksById.set(blockId, draftBlock)`.
+- `const { renderedTokens } = renderBlockForContext(blockId, draftBlocksById)`.
+- `draftBlock.summaryTokens = renderedTokens`.
+- `summaryTokens = renderedTokens` → flows into `assertUsefulCompressedSummary`.
+
+CREATE PATH (lib/compress/message.ts:108-149)
+---------------------------------------------
+- Same pattern but `consumedBlocks: []` (message mode never consumes prior
+  blocks) and `mode: 'message'`. Draft Map seeded from live blocksById;
+  renderer call + summaryTokens assignment identical to range.ts.
+
+LOAD PATH (lib/state/utils.ts:283-286)
+---------------------------------------
+- After parsing each persisted block into `const newBlock: CompressionBlock`
+  and inserting via `state.blocksById.set(blockId, newBlock)`:
+      if (effectiveSchemaVersion === 2) {
+          const { renderedTokens } = renderBlockForContext(blockId, state.blocksById)
+          newBlock.summaryTokens = renderedTokens
+      }
+- v1 blocks (effectiveSchemaVersion === 1) keep the persisted `summaryTokens`
+  value verbatim — legacy compat.
+- Forward-ref invariant (T4) plus numeric blockId iteration order guarantees
+  every referenced block is already present in `state.blocksById` by the time
+  we reach the current block, so the recomputation is safe.
+
+INTEGRATION WITH T8 (PARALLEL AGENT)
+------------------------------------
+T8 was completed in parallel by another agent during this work. The new
+`wrapCompressedSummary` signature accepts an args object and returns
+`{ storedSummary, refBlockIds, draftBlock }`:
+  - storedSummary: the compact form with (bN) placeholders substituted via
+    longest-body-first exact-substring dedup against consumedBlocks.
+  - refBlockIds: only the consumed block IDs whose body actually matched.
+  - draftBlock: { summary, refBlockIds, schemaVersion: 2, summaryTokens: 0 }.
+T12 consumes draftBlock directly; range.ts and message.ts each build
+consumedBlocks from their searchContext as appropriate for their mode.
+
+VERIFICATION
+------------
+$ npm run typecheck
+> @tarquinen/opencode-dcp@3.1.11 typecheck
+> tsc --noEmit
+(exit 0 — no errors)
+
+$ npm test
+ℹ tests 111
+ℹ pass 107
+ℹ fail 4
+
+The 4 failing tests are PRE-EXISTING failures unrelated to T12:
+  1. tests/compress-message.test.ts "no partial apply when later summary exceeds limits"
+     Expected: /Compression summary is too large/
+     Cause: `MAX_COMPRESSED_SUMMARY_TOKENS` check was removed from
+     lib/compress/summary-limits.ts before T12 work started. The current
+     assertUsefulCompressedSummary only enforces the ratio check
+     (summaryTokens >= selectedTokens), so an oversized standalone summary
+     no longer rejects. Test predates the removal.
+  2. tests/compress-range-placeholders.test.ts "keeps valid placeholders…"
+     TypeError: `Cannot read properties of undefined (reading 'has')`
+     Cause: test calls validateSummaryPlaceholders with 5 args; signature
+     now expects 6 (a `newBlockId` parameter inserted earlier in this
+     branch). Test signature mismatch, independent of T12.
+  3. tests/compress-range-placeholders.test.ts "appending required block summaries"
+     Expected: /Recovered compressed summary/
+     Cause: appendMissingBlockSummaries output format string changed to
+     "previously compressed summaries were also part of this conversation
+     section" — text update predates T12.
+  4. tests/compress-range.test.ts "no partial apply when later summary exceeds limits"
+     Same root cause as failure #1.
+
+Baseline comparison (T12 stashed): ~19 tests failed before T12, 4 after T12.
+Net improvement, no new failures introduced.
+
+FILES TOUCHED BY T12
+--------------------
+- lib/compress/range.ts (import renderer, build consumedBlocks, draft Map,
+  call renderBlockForContext, set draftBlock.summaryTokens)
+- lib/compress/message.ts (same pattern; consumedBlocks: [], mode: 'message')
+- lib/state/utils.ts (import renderer, refactor inline set() into newBlock
+  variable, append v2-only renderBlockForContext recomputation)
+
+EXPECTED-OUTCOME CHECKLIST
+--------------------------
+[X] Create path: v2 block with refs has summaryTokens = rendered token count
+    (renderer counts text AFTER expanding (bN) placeholders verbatim from
+    referenced block summaries — so the rendered count is structurally >= the
+    stored count whenever any refs match).
+[X] Load path: v2 block summaryTokens recomputed on load via renderer.
+[X] v1 block: summaryTokens unchanged (effectiveSchemaVersion === 2 guard
+    in utils.ts:283).
+[X] Draft Map NOT committed before validation (Contract A): draftBlocksById
+    is a Map COPY at the call site; renderer reads only from it; live state
+    is only mutated by applyCompressionState after assertUseful passes.
+[X] Both create paths updated (Contract B): range.ts + message.ts mirror.
+[X] npm run typecheck → 0 errors.

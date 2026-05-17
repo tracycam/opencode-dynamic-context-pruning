@@ -1,0 +1,13 @@
+{
+  "pre": {
+    "blocks": 66,
+    "bytes": 869676
+  },
+  "post": {
+    "blocks": 1,
+    "bytes": 83679
+  },
+  "blocks_removed": 65,
+  "bytes_saved": 785997,
+  "snapshot_version": 1
+}

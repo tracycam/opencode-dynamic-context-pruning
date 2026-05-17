@@ -1,0 +1,3 @@
+grep -rn "saveSessionState" lib/ --include="*.ts" -> 18 matches
+audit headings in .sisyphus/notes/save-call-site-audit.md -> 10
+coverage: 10 audited call sites / 10 actual call sites

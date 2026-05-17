@@ -1,0 +1,7 @@
+T22 legacy compatibility evidence
+
+- `tests/legacy-compat.test.ts` added with four `node:test` cases.
+- Legacy v1 blocks load without `schemaVersion` / `refBlockIds` and preserve `summaryTokens`.
+- Unknown block `schemaVersion: 99` downgrades to v1 behavior.
+- v2 blocks render embedded v1 content literally and load-time `summaryTokens` matches rendered size.
+- Verification: `npm test -- tests/legacy-compat.test.ts` => 133 pass / 0 fail; `npm test` => 133 pass / 0 fail.

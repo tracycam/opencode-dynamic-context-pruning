@@ -1,0 +1,115 @@
+{
+  "commandMessage": "Restored compression 3.\nRestored 2 message(s) (~300 tokens).\nMessages covered by this block now render as raw OpenCode messages. If raw messages were compacted by core, some content may be unavailable.",
+  "inMemoryAfterDecompress": {
+    "block3": {
+      "blockId": 3,
+      "active": false,
+      "deactivatedByUser": true,
+      "effectiveMessageIds": [
+        "msg-1",
+        "msg-2"
+      ],
+      "consumedBlockIds": [
+        1,
+        2
+      ]
+    },
+    "activeBlockIds": [],
+    "activeByAnchorMessageId": {},
+    "byMessageId": {
+      "msg-1": {
+        "tokenCount": 120,
+        "allBlockIds": [
+          1,
+          3
+        ],
+        "activeBlockIds": []
+      },
+      "msg-2": {
+        "tokenCount": 180,
+        "allBlockIds": [
+          2,
+          3
+        ],
+        "activeBlockIds": []
+      }
+    },
+    "consumedChildren": {
+      "1": {
+        "blockId": 1,
+        "active": false,
+        "deactivatedByUser": false,
+        "deactivatedByBlockId": 3,
+        "effectiveMessageIds": [
+          "msg-1"
+        ],
+        "consumedBlockIds": []
+      },
+      "2": {
+        "blockId": 2,
+        "active": false,
+        "deactivatedByUser": false,
+        "deactivatedByBlockId": 3,
+        "effectiveMessageIds": [
+          "msg-2"
+        ],
+        "consumedBlockIds": []
+      }
+    }
+  },
+  "serializedAfterAtomicSavePath": {
+    "block3": {
+      "blockId": 3,
+      "runId": 3,
+      "active": false,
+      "deactivatedByUser": true,
+      "compressedTokens": 300,
+      "summaryTokens": 15,
+      "durationMs": 1,
+      "mode": "range",
+      "topic": "rollup",
+      "batchTopic": "rollup",
+      "startId": "m0003",
+      "endId": "m0003",
+      "anchorMessageId": "msg-1",
+      "compressMessageId": "origin-rollup",
+      "includedBlockIds": [
+        1,
+        2
+      ],
+      "consumedBlockIds": [
+        1,
+        2
+      ],
+      "parentBlockIds": [],
+      "directMessageIds": [],
+      "directToolIds": [],
+      "effectiveMessageIds": [
+        "msg-1",
+        "msg-2"
+      ],
+      "effectiveToolIds": [],
+      "createdAt": 3,
+      "summary": "summary 3",
+      "deactivatedAt": 1778997307547
+    },
+    "activeBlockIds": [],
+    "activeByAnchorMessageId": {},
+    "byMessageId": {
+      "msg-1": {
+        "tokenCount": 120,
+        "allBlockIds": [
+          3
+        ],
+        "activeBlockIds": []
+      },
+      "msg-2": {
+        "tokenCount": 180,
+        "allBlockIds": [
+          3
+        ],
+        "activeBlockIds": []
+      }
+    }
+  }
+}

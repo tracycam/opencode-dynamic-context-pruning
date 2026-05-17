@@ -366,7 +366,7 @@ export function applyAnchoredNudges(
         return
     }
 
-    const compressedBlockGuidance = buildCompressedBlockGuidance(state)
+    const compressedBlockGuidance = buildCompressedBlockGuidance(state, messages)
     applyRangeModeAnchoredNudge(
         state.nudges.contextLimitAnchors,
         messages,

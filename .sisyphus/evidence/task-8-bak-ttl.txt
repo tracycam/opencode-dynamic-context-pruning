@@ -1,0 +1,10 @@
+✔ loadSessionState deletes only the current session's stale .bak (17.53206ms)
+ℹ 8-day-old current-session .bak deleted; unrelated session .bak retained
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 231.600633

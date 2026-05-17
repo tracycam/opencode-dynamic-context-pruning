@@ -1,8 +1,10 @@
+import { formatBlockRef, formatMessageIdTag } from "../message-ids"
+import type { CompressionBlock, PrunedMessageEntry, PruneMessagesState, SessionState } from "../state"
+import { countTokens } from "../token-utils"
 import { validateBlockRefs } from "./dag"
 import { COMPRESSED_BLOCK_HEADER, deduplicateBlockContent, stripCompactMarkers } from "./dedup"
-import { formatBlockRef, formatMessageIdTag } from "../message-ids"
+import { hasKnownBlock, parseStructuralRefs } from "./placeholder-parser"
 import type { AppliedCompressionResult, CompressionStateInput, SelectionResolution } from "./types"
-import type { CompressionBlock, PruneMessagesState, SessionState } from "../state"
 
 export { COMPRESSED_BLOCK_HEADER }
 
@@ -131,12 +133,18 @@ export interface WrapCompressedSummaryResult {
  *   2. deduplicateBlockContent (lib/compress/dedup.ts) performs exact-
  *      substring dedup of consumed block bodies inside the cleaned summary,
  *      plus a defensive rendered-content leak check (T8 step 5).
- *   3. wrapBlockSummary frames the result with the standard
+ *   3. parseStructuralRefs backfills refBlockIds for preserved bare `(bN)`
+ *      placeholders that dedup did not need to rewrite.
+ *   4. wrapBlockSummary frames the result with the standard
  *      [Compressed conversation section] header and dcp-message-id footer.
  *
  * Phase 0 Contract E: returns { storedSummary, refBlockIds, draftBlock }.
- * draftBlock.summaryTokens is left at 0 here; T12 builds a draft Map, calls
- * renderBlockForContext, and sets the real token count.
+ * For block-rollup mode, draftBlock.summaryTokens is computed inline via
+ * countTokens(storedSummary) since the rollup body has no DAG children to
+ * recursively render (refBlockIds stays [] — intentional squash; consumed
+ * children are GC'd by compactPruneMessagesState). For range mode,
+ * draftBlock.summaryTokens is left at 0 here; the caller builds a draft Map,
+ * calls renderBlockForContext, and sets the real token count.
  *
  * blocksById and mode are accepted as part of the contract for future
  * expansion (DAG-wide validation, mode-specific framing); the dedup itself
@@ -165,7 +173,7 @@ export function wrapCompressedSummary(
                 summary: storedSummary,
                 refBlockIds: [],
                 schemaVersion: 2,
-                summaryTokens: 0,
+                summaryTokens: countTokens(storedSummary),
             },
         }
     }
@@ -174,8 +182,16 @@ export function wrapCompressedSummary(
     // greedy longest-body-first so a short body that happens to be a
     // substring of a longer body does not pre-empt the longer match.
     // Each consumed block is replaced at most once.
-    const { deduped, refBlockIds } = deduplicateBlockContent(
+    const { deduped, refBlockIds: dedupRefBlockIds } = deduplicateBlockContent(
         cleaned,
+        consumedBlocks,
+        blocksById,
+    )
+    const structuralRefBlockIds =
+        mode === "range" ? parseStructuralRefs(deduped, consumedBlocks, new Map()) : []
+    const refBlockIds = mergeKnownBlockRefs(
+        dedupRefBlockIds,
+        structuralRefBlockIds,
         consumedBlocks,
         blocksById,
     )
@@ -192,6 +208,79 @@ export function wrapCompressedSummary(
             summaryTokens: 0,
         },
     }
+}
+
+function mergeKnownBlockRefs(
+    dedupRefBlockIds: readonly number[],
+    structuralRefBlockIds: readonly number[],
+    consumedBlocks: WrapCompressedSummaryArgs["consumedBlocks"],
+    blocksById: WrapCompressedSummaryArgs["blocksById"],
+): number[] {
+    const refBlockIds: number[] = []
+    const seen = new Set<number>()
+
+    for (const blockId of [...dedupRefBlockIds, ...structuralRefBlockIds]) {
+        if (seen.has(blockId)) {
+            continue
+        }
+        if (!hasKnownBlock(blockId, consumedBlocks, blocksById)) {
+            continue
+        }
+        seen.add(blockId)
+        refBlockIds.push(blockId)
+    }
+
+    return refBlockIds
+}
+
+function cloneCompressionBlockForMutation(block: CompressionBlock): CompressionBlock {
+    return {
+        ...block,
+        refBlockIds: block.refBlockIds === undefined ? undefined : [...block.refBlockIds],
+        includedBlockIds: [...block.includedBlockIds],
+        consumedBlockIds: [...block.consumedBlockIds],
+        parentBlockIds: [...block.parentBlockIds],
+        directMessageIds: [...block.directMessageIds],
+        directToolIds: [...block.directToolIds],
+        effectiveMessageIds: [...block.effectiveMessageIds],
+        effectiveToolIds: [...block.effectiveToolIds],
+    }
+}
+
+function clonePrunedMessageEntryForMutation(entry: PrunedMessageEntry): PrunedMessageEntry {
+    return {
+        ...entry,
+        allBlockIds: [...entry.allBlockIds],
+        activeBlockIds: [...entry.activeBlockIds],
+    }
+}
+
+function getMutableCompressionBlock(
+    messagesState: PruneMessagesState,
+    blockId: number,
+): CompressionBlock | undefined {
+    const block = messagesState.blocksById.get(blockId)
+    if (!block) {
+        return undefined
+    }
+
+    const mutableBlock = cloneCompressionBlockForMutation(block)
+    messagesState.blocksById.set(blockId, mutableBlock)
+    return mutableBlock
+}
+
+function getMutablePrunedMessageEntry(
+    messagesState: PruneMessagesState,
+    messageId: string,
+): PrunedMessageEntry | undefined {
+    const entry = messagesState.byMessageId.get(messageId)
+    if (!entry) {
+        return undefined
+    }
+
+    const mutableEntry = clonePrunedMessageEntryForMutation(entry)
+    messagesState.byMessageId.set(messageId, mutableEntry)
+    return mutableEntry
 }
 
 export function applyCompressionState(
@@ -225,6 +314,7 @@ export function applyCompressionState(
 
     const initiallyActiveMessages = new Set<string>()
     for (const messageId of effectiveMessageIds) {
+        // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, allBlockIds, activeBlockIds (PC-tokenCount-monotone, PC-allBlockIds-append)
         const entry = messagesState.byMessageId.get(messageId)
         if (entry && entry.activeBlockIds.length > 0) {
             initiallyActiveMessages.add(messageId)
@@ -284,24 +374,37 @@ export function applyCompressionState(
 
     const deactivatedAt = Date.now()
     for (const consumedBlockId of consumed) {
-        const consumedBlock = messagesState.blocksById.get(consumedBlockId)
-        if (!consumedBlock || !consumedBlock.active) {
+        const existingConsumedBlock = messagesState.blocksById.get(consumedBlockId)
+        if (!existingConsumedBlock) {
             continue
         }
 
+        const consumedBlock = getMutableCompressionBlock(messagesState, consumedBlockId)
+        if (!consumedBlock) {
+            continue
+        }
+
+        const wasActive = consumedBlock.active
         consumedBlock.active = false
         consumedBlock.deactivatedAt = deactivatedAt
         consumedBlock.deactivatedByBlockId = blockId
+        // When a previously user-decompressed block is consumed by a new
+        // rollup, the new rollup overrides the user's decompression intent:
+        // b{consumedBlockId} is now superseded by b{blockId} and should no
+        // longer be kept alive by compact as a deactivatedByUser GC root.
+        consumedBlock.deactivatedByUser = false
         if (!consumedBlock.parentBlockIds.includes(blockId)) {
             consumedBlock.parentBlockIds.push(blockId)
         }
 
-        messagesState.activeBlockIds.delete(consumedBlockId)
-        const mappedBlockId = messagesState.activeByAnchorMessageId.get(
-            consumedBlock.anchorMessageId,
-        )
-        if (mappedBlockId === consumedBlockId) {
-            messagesState.activeByAnchorMessageId.delete(consumedBlock.anchorMessageId)
+        if (wasActive) {
+            messagesState.activeBlockIds.delete(consumedBlockId)
+            const mappedBlockId = messagesState.activeByAnchorMessageId.get(
+                consumedBlock.anchorMessageId,
+            )
+            if (mappedBlockId === consumedBlockId) {
+                messagesState.activeByAnchorMessageId.delete(consumedBlock.anchorMessageId)
+            }
         }
     }
 
@@ -321,7 +424,7 @@ export function applyCompressionState(
             continue
         }
         for (const messageId of consumedBlock.effectiveMessageIds) {
-            const entry = messagesState.byMessageId.get(messageId)
+            const entry = getMutablePrunedMessageEntry(messagesState, messageId)
             if (!entry) {
                 continue
             }
@@ -331,7 +434,7 @@ export function applyCompressionState(
 
     for (const messageId of selection.messageIds) {
         const tokenCount = selection.messageTokenById.get(messageId) || 0
-        const existing = messagesState.byMessageId.get(messageId)
+        const existing = getMutablePrunedMessageEntry(messagesState, messageId)
 
         if (!existing) {
             messagesState.byMessageId.set(messageId, {
@@ -356,7 +459,7 @@ export function applyCompressionState(
             continue
         }
 
-        const existing = messagesState.byMessageId.get(messageId)
+        const existing = getMutablePrunedMessageEntry(messagesState, messageId)
         if (!existing) {
             continue
         }
@@ -396,6 +499,22 @@ export function applyCompressionState(
     block.directToolIds = [...newlyCompressedToolIds]
 
     block.compressedTokens = compressedTokens
+    const isRollup =
+        consumed.length > 0 && compressedTokens === 0 && block.directMessageIds.length === 0
+
+    if (isRollup) {
+        let deactivatedSummaryTokens = 0
+        for (const consumedBlockId of consumed) {
+            const consumedBlock = messagesState.blocksById.get(consumedBlockId)
+            if (!consumedBlock) continue
+            deactivatedSummaryTokens += consumedBlock.summaryTokens
+        }
+        const netSaved = deactivatedSummaryTokens - block.summaryTokens
+        block.summarySavingsTokens = netSaved
+        if (netSaved > 0) {
+            state.stats.pruneTokenCounter += netSaved
+        }
+    }
 
     state.stats.pruneTokenCounter += compressedTokens
     state.stats.totalPruneTokens += state.stats.pruneTokenCounter

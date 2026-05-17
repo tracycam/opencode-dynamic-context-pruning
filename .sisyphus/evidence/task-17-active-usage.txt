@@ -1,0 +1,1 @@
+Verified getActiveSummaryTokenUsage sums active block.summaryTokens only. T12 already stores rendered token counts in summaryTokens for v2 blocks during create/load, so the aggregate is correct without logic changes. Added invariant comment in lib/state/utils.ts and documented the finding in .sisyphus/notepads/dcp-snowball-fix/learnings.md.

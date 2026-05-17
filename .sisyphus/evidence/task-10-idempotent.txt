@@ -1,0 +1,8 @@
+T10 idempotent migration evidence
+session=ses_t10_idempotent
+snapshot_version_second_load=1
+mtime_first_ms=1778997328552.0564
+mtime_second_ms=1778997328552.0564
+mtime_unchanged=true
+migrate_backups_first=1
+migrate_backups_second=1

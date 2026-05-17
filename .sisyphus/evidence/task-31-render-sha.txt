@@ -1,0 +1,12 @@
+# T31 — b66 storedSummary SHA-256 render equivalence
+
+T0b baseline SHA-256:
+38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed
+
+Post-vacuum SHA-256:
+38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed
+
+Match: YES (bit-identical)
+
+Field: .prune.messages.blocksById["66"].storedSummary
+Session: ses_1d3a77f50ffeaS1NcyP2XlA9lB

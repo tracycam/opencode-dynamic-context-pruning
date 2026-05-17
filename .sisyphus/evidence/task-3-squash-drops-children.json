@@ -1,0 +1,13 @@
+{
+  "mode": "block-rollup",
+  "blockId": 4,
+  "consumedBlockIds": [1, 2, 3],
+  "refBlockIds": [],
+  "summary": "...",
+  "draftBlock": {
+    "summary": "...",
+    "refBlockIds": [],
+    "schemaVersion": 2,
+    "summaryTokens": 123
+  }
+}

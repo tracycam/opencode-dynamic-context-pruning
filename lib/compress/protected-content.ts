@@ -46,6 +46,7 @@ export function appendProtectedUserMessages(
     const userTexts: string[] = []
 
     for (const messageId of selection.messageIds) {
+        // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: activeBlockIds (PC-activeBlockIds-derived)
         const existingCompressionEntry = state.prune.messages.byMessageId.get(messageId)
         if (existingCompressionEntry && existingCompressionEntry.activeBlockIds.length > 0) {
             continue

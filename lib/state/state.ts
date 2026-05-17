@@ -1,5 +1,6 @@
 import type { SessionState, ToolParameterEntry, WithParts } from "./types"
 import type { Logger } from "../logger"
+import { rateLimitedWarn } from "../logger"
 import { applyPendingCompressionDurations } from "../compress/timing"
 import { loadMessageIdState, loadSessionState, saveSessionState } from "./persistence"
 import {
@@ -57,9 +58,10 @@ export const checkSession = async (
         })
 
         saveSessionState(state, logger).catch((error) => {
-            logger.warn("Failed to persist compaction timestamp", {
-                error: error instanceof Error ? error.message : String(error),
-            })
+            rateLimitedWarn(
+                `session=${state.sessionId ?? "unknown"}:Failed to persist compaction timestamp`,
+                `Failed to persist compaction timestamp error=${error instanceof Error ? error.message : String(error)}`,
+            )
         })
     }
 

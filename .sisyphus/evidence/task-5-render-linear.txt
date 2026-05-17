@@ -1,0 +1,30 @@
+Task: T5 Renderer — Linear chain
+
+Created:
+- lib/compress/renderer.ts
+
+Exports:
+- class CycleError extends Error
+- type BlockLike = { summary, refBlockIds?, schemaVersion? }
+- interface RenderContext { expanding, renderedOnce }
+- function renderBlockForContext(blockId, blocksById, ctx?)
+
+Linear chain trace (b1 legacy v1, b3->b1, b5->b3):
+  b1.summary = "A"             refBlockIds=undefined
+  b3.summary = "(b1) B"        refBlockIds=[1]
+  b5.summary = "(b3) C"        refBlockIds=[3]
+
+render(b5):
+  enter b5: expanding={5}
+    enter b3: expanding={3,5}
+      enter b1: legacy v1 -> return "A", renderedOnce={1}
+    substitute "(b1)" in "(b1) B" -> "A B"
+    exit b3: expanding={5}, renderedOnce={1,3}
+  substitute "(b3)" in "(b3) C" -> "A B C"
+  exit b5: expanding={}, renderedOnce={1,3,5}
+
+Result: { text: "A B C", renderedTokens: > 0 }
+Match expected: true
+
+Verification: npx tsx /tmp/opencode/render-trace.ts (LINEAR CHAIN block)
+Typecheck: npm run typecheck -> 0 errors

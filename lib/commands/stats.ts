@@ -114,6 +114,7 @@ export async function handleStatsCommand(ctx: StatsCommandContext): Promise<void
     const sessionTools = prunedToolIds.size
 
     let sessionMessages = 0
+    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: activeBlockIds (PC-no-drop-active)
     for (const entry of state.prune.messages.byMessageId.values()) {
         if (entry.activeBlockIds.length > 0) {
             sessionMessages++

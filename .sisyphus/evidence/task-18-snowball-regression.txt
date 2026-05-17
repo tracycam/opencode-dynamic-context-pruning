@@ -1,0 +1,104 @@
+Task 18 — Snowball Regression Test
+====================================
+
+Date: 2026-05-16
+Branch: fix/compress-summary-limits
+Repo: /home/rate/opencode-dynamic-context-pruning
+
+
+FILE CREATED
+------------
+tests/snowball-regression.test.ts (203 lines, node:test, assert/strict)
+
+Test pattern: drive 5 sequential compress rounds against a SessionState
+constructed via createSessionState(), invoking wrapCompressedSummary +
+applyCompressionState directly (the same pipeline lib/compress/range.ts
+runs in production). Each round embeds the prior block's inner body
+VERBATIM into modelSummary; the exact-substring dedup in
+wrapCompressedSummary must collapse that body to a `(bN)` placeholder
+so stored block summaries stay compact.
+
+
+COMMAND
+-------
+$ npm test -- tests/snowball-regression.test.ts
+
+(npm script tests/*.test.ts glob expands so this runs the FULL suite.)
+
+
+ISOLATED RUN (single-file)
+--------------------------
+$ node --import tsx --test tests/snowball-regression.test.ts
+  ✔ snowball regression: 5 sequential compresses keep stored summaries compact (179.15ms)
+  ℹ tests 1
+  ℹ suites 0
+  ℹ pass 1
+  ℹ fail 0
+
+
+FULL SUITE
+----------
+$ npm test
+  ℹ tests 112
+  ℹ pass 112
+  ℹ fail 0
+
+Baseline before this task was 111/0; with the new test the suite is now
+112/0 (one new test added, no new failures, no regressions).
+
+
+PER-BLOCK METRICS (instrumented run via scripts/snowball-numbers.ts,
+temporary helper removed after capture)
+---------------------------------------------------------------------
+
+  blockId=1 active=false sv=2 chars=1112 compactTokens=221 storedTokens=221 refBlockIds=[]
+  blockId=2 active=false sv=2 chars=1134 compactTokens=231 storedTokens=448 refBlockIds=[1]
+  blockId=3 active=false sv=2 chars=1134 compactTokens=231 storedTokens=675 refBlockIds=[2]
+  blockId=4 active=false sv=2 chars=1134 compactTokens=231 storedTokens=902 refBlockIds=[3]
+  blockId=5 active=true  sv=2 chars=1134 compactTokens=231 storedTokens=1129 refBlockIds=[4]
+
+Key derived values:
+  - block5.summary.length / block4.summary.length = 1.0000
+    (compact stored size is LITERALLY CONSTANT once the chain
+    is established — the dedup pass replaces every prior body
+    with the 4-char `(bN)` token, so growth per round is zero.)
+  - block5.refBlockIds = [4]
+  - block5.schemaVersion = 2
+  - getActiveSummaryTokenUsage(state) = 1129  (rendered expansion)
+  - active compact token sum            = 231 (countTokens(block5.summary))
+  - rendered/compact ratio              = 4.8874x
+  - activeBlockIds = [5]  (blocks 1–4 consumed and inactive, as
+    expected for the sequential consume chain)
+
+
+ASSERTIONS (all passing)
+------------------------
+1. block5.summary.length < block4.summary.length * 1.5
+   1134 < 1134 * 1.5 = 1701  →  PASS (actual ratio 1.0000, headroom 50%)
+
+2. Array.isArray(block5.refBlockIds) && block5.refBlockIds.includes(4)
+   refBlockIds=[4]  →  PASS
+   Also asserted block5.schemaVersion === 2.
+
+3. getActiveSummaryTokenUsage(state) > activeCompactTokenSum
+   1129 > 231  →  PASS (4.89x rendered expansion ratio)
+
+Plus a sanity assertion that activeBlockIds.size === 1 and
+activeBlockIds includes block5.blockId, which verifies the consume
+chain marked blocks 1–4 inactive as expected.
+
+
+WHAT THIS PROVES
+----------------
+The Phase 0 snowball fix is regression-locked:
+- wrapCompressedSummary collapses embedded prior block bodies to
+  the compact `(bN)` placeholder (per-round growth is 0 chars even
+  when the model writes verbose verbatim-embedding summaries).
+- applyCompressionState stores refBlockIds + schemaVersion=2 on
+  the new block, preserving the structural DAG edge for the
+  renderer to expand at read time.
+- renderBlockForContext + getActiveSummaryTokenUsage report the
+  RENDERED expansion (1129 tokens for a 5-level chain), not the
+  compact stored size (231 tokens) — confirming the
+  rendered-at-read-time semantics are live across the wrap → render
+  → apply pipeline.

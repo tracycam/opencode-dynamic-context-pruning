@@ -81,9 +81,35 @@ export function getRecompressibleCompressionTargets(
     messagesState: PruneMessagesState,
     availableMessageIds: Set<string>,
 ): CompressionTarget[] {
-    const allBlocks = Array.from(messagesState.blocksById.values()).filter((block) => {
-        return availableMessageIds.has(block.compressMessageId)
-    })
+    const seenBlockIds = new Set<number>()
+    const allBlocks: CompressionBlock[] = []
+
+    for (const entry of messagesState.byMessageId.values()) {
+        for (const blockId of entry.allBlockIds) {
+            if (seenBlockIds.has(blockId)) {
+                continue
+            }
+            seenBlockIds.add(blockId)
+
+            if (!messagesState.blocksById.has(blockId)) {
+                continue
+            }
+
+            const block = messagesState.blocksById.get(blockId)
+            if (block && availableMessageIds.has(block.compressMessageId)) {
+                allBlocks.push(block)
+            }
+        }
+    }
+
+    for (const block of messagesState.blocksById.values()) {
+        if (seenBlockIds.has(block.blockId)) {
+            continue
+        }
+        if (availableMessageIds.has(block.compressMessageId)) {
+            allBlocks.push(block)
+        }
+    }
 
     const messageGroups = new Map<number, CompressionBlock[]>()
     const singleTargets: CompressionTarget[] = []

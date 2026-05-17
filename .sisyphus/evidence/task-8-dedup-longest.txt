@@ -1,0 +1,59 @@
+T8 — wrapCompressedSummary exact-substring dedup: longest-body-first ordering evidence
+=======================================================================================
+
+SCENARIO
+--------
+Two consumed blocks where block 2's body is a strict substring of block 1's body:
+
+  Block 1 body (LONG, 101 chars):
+    "Auth system: JWT tokens validated via middleware. Redis session store configured. OAuth2 flow complete."
+
+  Block 2 body (SHORT, 31 chars — substring of block 1):
+    "Redis session store configured."
+
+Model summary verbatim-includes the LONG body (which also contains the short body):
+
+  BEFORE (modelSummary):
+  -----------------------
+  Work summary:
+
+  Auth system: JWT tokens validated via middleware. Redis session store configured. OAuth2 flow complete.
+
+  Done.
+
+DEDUP ALGORITHM — LONGEST FIRST
+---------------------------------
+consumedBodies after sort by body.length descending:
+  1. { id: 1, body: "Auth system: JWT tokens validated via middleware. Redis session store configured. OAuth2 flow complete." }  (101 chars)
+  2. { id: 2, body: "Redis session store configured." }  (31 chars)
+
+Iteration:
+  Pass 1: working.indexOf(block1.body) → found → replace with "(b1)" → refBlockIds=[1]
+           working now contains "(b1)" where the long body was; short body no longer present
+  Pass 2: working.indexOf(block2.body) → -1 (short body was inside long body, now gone) → skip
+
+  AFTER (storedSummary stored in block 5):
+  -----------------------------------------
+  [Compressed conversation section]
+  Work summary:
+
+  (b1)
+
+  Done.
+
+  <dcp-message-id>b5</dcp-message-id>
+
+RESULT
+------
+  refBlockIds: [1]   ← block 2 NOT in list because its body was consumed by block 1's match
+  schemaVersion: 2
+  summaryTokens: 0
+
+WHY THIS MATTERS
+----------------
+Without longest-first ordering, processing block 2 first would replace "Redis session store
+configured." with "(b2)", leaving the rest of block 1's body as orphaned text. The stored
+summary would then contain both "(b2)" and the partial block 1 body — incorrect and bloated.
+
+Sorting by body length descending ensures the most specific (longest) match wins, preventing
+shorter substrings from pre-empting their containing longer match.

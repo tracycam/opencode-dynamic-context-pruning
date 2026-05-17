@@ -1,0 +1,8 @@
+T7 schema round-trip evidence
+
+- Legacy fixture (no prune.snapshot field) parsed successfully.
+- New fixture (prune.snapshot.version = 1) parsed successfully.
+- Top-level `schemaVersion` remains `1` in `lib/state/persistence.ts`.
+
+Verification:
+- `npm run typecheck`

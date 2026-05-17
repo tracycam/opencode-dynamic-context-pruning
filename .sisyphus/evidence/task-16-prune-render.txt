@@ -1,0 +1,7 @@
+Documented evidence for prune-time block rendering in `lib/messages/prune.ts`.
+
+`injectCompressedBlocks` now uses `renderBlockForContext(blockId, blocksById).text` instead of reading `block.summary` directly.
+This keeps injected context aligned with the rendered block form rather than the stored summary string.
+
+Evidence command:
+`grep -n "renderBlockForContext\|block.summary" lib/messages/prune.ts`

@@ -1,0 +1,11 @@
+T10 first-load migration evidence
+session=ses_1d3a77f50ffeaS1NcyP2XlA9lB
+before_bytes=869676
+after_bytes=83679
+within_100kb=true
+snapshot_version_loaded=1
+snapshot_version_disk=1
+blocks_pre=66
+blocks_post=1
+migrate_backups=1
+migrate_backup_name=ses_1d3a77f50ffeaS1NcyP2XlA9lB.json.migrate.bak.2026-05-17T05:55:11.870Z
