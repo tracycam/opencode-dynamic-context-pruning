@@ -468,6 +468,7 @@ test("event hook queues duration updates until the matching session is loaded", 
         createdAt: 1,
         summary: "a",
     })
+    persistedState.prune.messages.activeBlockIds.add(1)
     await saveSessionState(persistedState, logger)
 
     const liveState = createSessionState()

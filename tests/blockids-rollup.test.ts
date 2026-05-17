@@ -430,6 +430,8 @@ test("summarySavingsTokens survives prune message state round trip", () => {
 
     state.prune.messages.blocksById.set(1, blockWithSavings)
     state.prune.messages.blocksById.set(2, legacyBlock)
+    state.prune.messages.activeBlockIds.add(1)
+    state.prune.messages.activeBlockIds.add(2)
 
     const serialized = serializePruneMessagesState(state.prune.messages)
     const reloaded = loadPruneMessagesState(JSON.parse(JSON.stringify(serialized)))

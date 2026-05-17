@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { getActiveCompressionTargets } from "../lib/commands/compression-targets"
+import {
+    getActiveCompressionTargets,
+    getRecompressibleCompressionTargets,
+} from "../lib/commands/compression-targets"
 import { createSessionState, type CompressionBlock } from "../lib/state"
 
 function buildBlock(
@@ -75,4 +78,26 @@ test("inactive grouped message runs no longer contribute compression time", () =
 
     assert.equal(targets.length, 1)
     assert.equal(totalDurationMs, 80)
+})
+
+test("recompressible targets skip compacted block references", () => {
+    const state = createSessionState()
+    const block = buildBlock(1, 10, "range", 80)
+    block.active = false
+    block.deactivatedByUser = true
+
+    state.prune.messages.blocksById.set(1, block)
+    state.prune.messages.byMessageId.set("msg-1", {
+        tokenCount: 10,
+        allBlockIds: [99, 1],
+        activeBlockIds: [],
+    })
+
+    const targets = getRecompressibleCompressionTargets(
+        state.prune.messages,
+        new Set(["origin-10"]),
+    )
+
+    assert.equal(targets.length, 1)
+    assert.equal(targets[0]?.displayId, 1)
 })
