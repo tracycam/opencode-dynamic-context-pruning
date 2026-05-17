@@ -6,7 +6,6 @@
 
 import * as fs from "fs/promises"
 import { existsSync } from "fs"
-import { homedir } from "os"
 import { basename, dirname, join } from "path"
 import type { CompressionBlock, MessageIdState, PrunedMessageEntry, SessionState, SessionStats } from "./types"
 import type { Logger } from "../logger"
@@ -14,6 +13,7 @@ import { rateLimitedWarn } from "../logger"
 import { withSessionLock } from "./lock"
 import { compactPruneMessagesState } from "./gc"
 import { loadPruneMessagesState, serializePruneMessagesState } from "./utils"
+import { getSessionFilePath, STORAGE_DIR } from "./session-path"
 
 /** Prune state as stored on disk */
 export interface PersistedPruneMessagesState {
@@ -120,13 +120,6 @@ export interface PersistedSessionState {
     lastUpdated: string
 }
 
-const STORAGE_DIR = join(
-    process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"),
-    "opencode",
-    "storage",
-    "plugin",
-    "dcp",
-)
 const BACKUP_TTL_MS = 7 * 24 * 3600 * 1000
 const MIGRATION_SNAPSHOT_VERSION = 1
 
@@ -145,9 +138,7 @@ async function ensureStorageDir(): Promise<void> {
     }
 }
 
-export function getSessionFilePath(sessionId: string): string {
-    return join(STORAGE_DIR, `${sessionId}.json`)
-}
+export { getSessionFilePath } from "./session-path"
 
 function getBackupFilePath(filePath: string): string {
     return `${filePath}.bak`

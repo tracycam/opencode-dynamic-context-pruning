@@ -68,8 +68,7 @@ export function getFilePathsFromParameters(tool: string, parameters: unknown): s
     // 1. apply_patch uses patchText with embedded paths
     if (tool === "apply_patch" && typeof params.patchText === "string") {
         const pathRegex = /\*\*\* (?:Add|Delete|Update) File: ([^\n\r]+)/g
-        let match
-        while ((match = pathRegex.exec(params.patchText)) !== null) {
+        for (let match = pathRegex.exec(params.patchText); match !== null; match = pathRegex.exec(params.patchText)) {
             paths.push(match[1].trim())
         }
     }
