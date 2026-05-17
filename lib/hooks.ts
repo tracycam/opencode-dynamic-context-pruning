@@ -35,6 +35,7 @@ import {
     handleRecompressCommand,
     handleStatsCommand,
     handleSweepCommand,
+    handleVacuumCommand,
 } from "./commands"
 import { type HostPermissionSnapshot } from "./host-permissions"
 import { compressPermission, syncCompressPermissionState } from "./compress-permission"
@@ -235,6 +236,11 @@ export function createCommandExecuteHandler(
                     workingDirectory,
                 })
                 throw new Error("__DCP_SWEEP_HANDLED__")
+            }
+
+            if (subcommand === "vacuum") {
+                await handleVacuumCommand(commandCtx)
+                throw new Error("__DCP_VACUUM_HANDLED__")
             }
 
             if (subcommand === "manual") {

@@ -23,6 +23,7 @@ const BASE_COMMANDS: [string, string][] = [
     ["/dcp context", "Show token usage breakdown for current session"],
     ["/dcp stats", "Show DCP pruning statistics"],
     ["/dcp sweep [n]", "Prune tools since last user message, or last n tools"],
+    ["/dcp vacuum", "Compact persisted DCP state with a 30-day backup"],
     ["/dcp manual [on|off]", "Toggle manual mode or set explicit state"],
 ]
 

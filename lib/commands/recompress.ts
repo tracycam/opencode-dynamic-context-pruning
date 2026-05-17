@@ -12,6 +12,9 @@ import {
     type CompressionTarget,
 } from "./compression-targets"
 
+const NO_RECOMPRESSIBLE_BLOCKS_MESSAGE =
+    "No recompressible blocks found. Previous compressions have been compacted. Use /dcp compress to create a new compression."
+
 export interface RecompressCommandContext {
     client: any
     state: SessionState
@@ -38,6 +41,7 @@ function parseBlockIdArg(arg: string): number | null {
 
 function snapshotActiveMessages(messagesState: PruneMessagesState): Set<string> {
     const activeMessages = new Set<string>()
+    // byMessageId: rebuilt by lib/state/gc.ts; preserved fields: tokenCount, activeBlockIds (PC-tokenCount)
     for (const [messageId, entry] of messagesState.byMessageId) {
         if (entry.activeBlockIds.length > 0) {
             activeMessages.add(messageId)
@@ -81,7 +85,7 @@ function formatAvailableBlocksMessage(availableTargets: CompressionTarget[]): st
     lines.push("")
 
     if (availableTargets.length === 0) {
-        lines.push("No user-decompressed blocks are available to re-compress.")
+        lines.push(NO_RECOMPRESSIBLE_BLOCKS_MESSAGE)
         return lines.join("\n")
     }
 
